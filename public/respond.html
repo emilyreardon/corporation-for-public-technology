@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Add yours</title>
+  <style>
+    body { margin: 0; background: #000; color: #fff; font: 20px/1.4 "Helvetica Neue", Helvetica, Arial, sans-serif; }
+    main { max-width: 32rem; margin: 0 auto; padding: 2rem 1.25rem; }
+    .q { position: relative; margin: 0 0 .4rem; }
+    /* the question is a menu: it looks like a heading, with a small arrow */
+    select { -webkit-appearance: none; appearance: none; width: 100%; font: inherit; font-size: 1.6rem; line-height: 1.25;
+             color: #fff; background: #000; border: 0; border-bottom: 1px solid #555; padding: 0 0 .4rem 2.4rem;
+             white-space: normal; border-radius: 0; cursor: pointer; }
+    select:focus { outline: 2px solid #fff; outline-offset: 4px; }
+    /* the same round arrow as on the big screen, left of the question, so it reads as a menu */
+    .q svg { position: absolute; left: 0; top: .32rem; width: 1.7rem; height: 1.7rem; pointer-events: none; }
+    .inspired { color: #a5a5a5; font-size: .8rem; margin: 0 0 1.5rem; min-height: 1em; }
+    .inspired:empty { display: none; }   /* left off for now (see showInspired below) */
+    .q:has(+ .inspired:empty) { margin-bottom: 1.5rem; }
+    textarea { width: 100%; box-sizing: border-box; min-height: 7rem; font: inherit; padding: .75rem;
+               background: #000; color: #fff; border: 1px solid #8c8c8c; border-radius: 0; }
+    textarea:focus { outline: 2px solid #fff; outline-offset: 2px; }
+    button { margin-top: 1rem; font: inherit; padding: .7rem 1.6rem; background: #fff; color: #000; border: 0; border-radius: 0; cursor: pointer; }
+    /* Send: a white bar wipes in behind it, like the highlights on the big screen's question */
+    .send { color: #fff; border: 0; box-shadow: inset 0 0 0 1px #fff; background: linear-gradient(#fff, #fff) no-repeat left / 0% 100%;
+            animation: wipe .9s ease-out .5s forwards; }
+    @keyframes wipe { to { background-size: 100% 100%; color: #000; } }
+    @media (prefers-reduced-motion: reduce) { .send { animation: none; background-size: 100% 100%; color: #000; } }
+    /* small print under Send and under the zine button: grey and small like "Inspired by", close to its button */
+    .note { color: #a5a5a5; font-size: .8rem; margin: .5rem 0 0; clear: both; }
+    .note a { color: #a5a5a5; }
+    .zine { margin-top: 2.2rem; }
+    .zine .note { margin-top: .5rem; }
+    /* Send and the three zine buttons are all one height, each on one line of text */
+    form .send { display: block; width: 100%; height: 3rem; padding: 0 .5rem; line-height: 1; white-space: nowrap; }
+    /* the three zine buttons: same look as Send, sharing one row, together as wide as Send.
+       The words shrink a little on narrow phones so they always fit on one line. */
+    .zine-buttons { display: flex; gap: .5rem; }
+    .zine-buttons button { flex: 1 1 0; min-width: 0; height: 3rem; margin: 0; padding: 0 .3rem; line-height: 1;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: clamp(.78rem, 3.7vw, 1rem); }
+    .msg { margin: 0 0 1.5rem; }
+    .msg:empty { display: none; }
+    .count { color: #8c8c8c; font-size: .85rem; float: right; margin-top: 1.3rem; }
+    /* controlling the big screen: its own section, black on white, so it doesn't read as part of answering */
+    .remote { background: #fff; color: #000; padding: 2rem 1.25rem 2.5rem; }
+    .remote > div { max-width: 32rem; margin: 0 auto; }
+    .remote h2 { font-size: 1.3rem; font-weight: bold; margin: 0 0 .4rem; }
+    .remote p { font-size: .9rem; margin: 0 0 .8rem; color: #333; }
+    .remote .now { color: #000; }
+    .remote .now:empty { display: none; }
+    #remote-msg { font-weight: bold; }
+    .remote button { display: block; width: 100%; margin: .6rem 0 0; padding: .8rem 1rem; background: #000; color: #fff; font-size: 1rem; text-align: left; }
+    .remote form[hidden] { display: none; }
+    .remote .remote-wait { font-size: .85rem; color: #333; margin: .9rem 0 0; }
+    .remote-wait:empty { display: none; }
+    .remote a { color: #000; }
+    a { color: #fff; }
+    .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  </style>
+</head>
+<body>
+<main>
+  <p class="msg" id="msg" role="status"></p>
+
+  <!-- a plain HTML form: it works even if JavaScript is off -->
+  <form method="post" action="/api/responses">
+    <div class="q">
+      <label for="question" class="sr">Question</label>
+      <select id="question" name="prompt_id"></select>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.5" fill="none" stroke="#bebebe" stroke-width="1.6"/><path d="M7.4 10.2 12 14.6l4.6-4.4" fill="none" stroke="#e6e6e6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </div>
+    <p class="inspired" id="inspired"></p>
+    <label for="text" class="sr">Your response</label>
+    <textarea id="text" name="text" maxlength="280" required></textarea>
+    <!-- bot trap: hidden from people and screen readers; scripts that fill every field fill this one -->
+    <div class="sr" aria-hidden="true"><input type="text" name="website" tabindex="-1" autocomplete="off"></div>
+    <span class="count" id="count">280</span>
+    <button type="submit" class="send">♥ Send</button>
+    <p class="note">Nothing about you is kept: no names, IP addresses or device fingerprints. Responses appear on screen
+      within seconds, shared under <a href="https://creativecommons.org/licenses/by-nc/4.0/">CC BY-NC 4.0</a>
+      (share with credit, never sell). <a href="/responses">See all responses as a list</a></p>
+  </form>
+
+
+  <!-- the zine: made on this phone from the question above and everyone's responses -->
+  <div class="zine">
+    <div class="zine-buttons">
+      <button type="button" class="send" data-zine="read">♥ Read it</button>
+      <button type="button" class="send" data-zine="send">♥ Send it</button>
+      <button type="button" class="send" data-zine="print">♥ Print it</button>
+    </div>
+    <p class="note"><i>The Corporation for Public Technology</i>, a founding report: how we built public infrastructure, what we need now, and how to build it together. The back prints everyone's responses to your selected question, with an empty panel for yours before you share it. Read it on your phone, text it, or print it.</p>
+  </div>
+
+</main>
+
+<!-- the phone as a remote for the big screen: its own section, at the bottom -->
+<section class="remote" id="screen" aria-labelledby="remote-title">
+  <div>
+    <h2 id="remote-title">Control the big screen</h2>
+    <p>Changes what everyone in the room sees. Each button rests a few seconds after use.</p>
+    <p class="now" id="remote-msg" role="status"></p>
+    <p class="now" id="remote-now"></p>
+    <form method="post" action="/api/control">
+      <input type="hidden" name="action" value="question">
+      <input type="hidden" name="q" id="remote-q">
+      <button type="submit">Show the question above on the big screen</button>
+    </form>
+    <!-- FILM: hidden until the film is finished. To bring it back, remove the comment marks around this form.
+    <form method="post" action="/api/control">
+      <input type="hidden" name="action" value="film">
+      <input type="hidden" name="q" id="remote-q2">
+      <input type="hidden" name="play" id="remote-play" value="1">
+      <button type="submit" id="remote-film">Play the film on the big screen</button>
+    </form>
+    -->
+    <p class="remote-wait" id="remote-wait" role="status"></p>
+  </div>
+</section>
+
+<script src="/prompt.js"></script>
+<script src="/zine-content.js"></script>
+<script src="/zine.js"></script>
+<script>
+  // the questions come from prompt.js, so they're only ever written in one place;
+  // the QR code on screen adds ?q=... so the phone opens on the same question
+  const plain = s => s.replace(/\*/g, '');
+  const menu = document.getElementById('question'), inspired = document.getElementById('inspired');
+  QUESTIONS.forEach(q => menu.add(new Option(plain(q.text), q.id)));
+  const q = new URLSearchParams(location.search);
+  if (QUESTIONS.some(x => x.id === q.get('q'))) menu.value = q.get('q');
+  // "Inspired by Name, Title (Year); Name, in Author's Title (Year)", titles in italics,
+  // built from text pieces so nothing in prompt.js is ever treated as code
+  const showInspired = () => {
+    const found = QUESTIONS.find(x => x.id === menu.value);
+    inspired.textContent = '';
+    if (!found || !found.inspired.length) return;
+    const add = (str, italic) => {
+      const el = italic ? document.createElement('i') : document.createTextNode(str);
+      if (italic) el.textContent = str;
+      inspired.appendChild(el);
+    };
+    add('Inspired by ');
+    found.inspired.forEach((e, i) => {
+      if (i) add('; ');
+      if (e.quote) { add(e.who + ', \u201c' + e.quote + '\u201d'); return; }
+      if (!e.work) { add(e.who + (e.year ? ' (' + e.year + ')' : '')); return; }
+      add(e.who + ', ' + (e.author ? 'in ' + e.author + '\u2019s ' : ''));
+      add(e.work, true);
+      const about = [e.kind, e.year].filter(Boolean).join(', ');   // (book, 2020)
+      if (about) add(' (' + about + ')');
+    });
+  };
+  // the "Inspired by" line is left off the phone page, so the question leads straight to writing;
+  // the screen and the responses page still show it. To bring it back, remove the // marks:
+  // menu.addEventListener('change', showInspired);
+  // showInspired();
+
+  // the zine uses whichever question is picked above
+  // make the zine quietly in the background, so the buttons respond at once
+  const currentQ = () => QUESTIONS.find(x => x.id === menu.value) || QUESTIONS[0];
+  window.addEventListener('load', () => prepareZine(currentQ()));
+  menu.addEventListener('change', () => prepareZine(currentQ()));
+  document.querySelectorAll('[data-zine]').forEach(b => b.addEventListener('click', e =>
+    zineAction(QUESTIONS.find(x => x.id === menu.value) || QUESTIONS[0], b.dataset.zine, e.currentTarget)));
+
+  // characters left
+  const box = document.getElementById('text'), count = document.getElementById('count');
+  box.addEventListener('input', () => { count.textContent = 280 - box.value.length; });
+
+  // the message after sending; the server adds sent=live, sent=no&why=..., wait=1 or empty=1
+  const msg = document.getElementById('msg');
+  // if a response isn't sent, the words come back so they can be reworded. They're kept only
+  // in this phone's browser, for this visit, and cleared once something is sent.
+  const keep = v => { try { v === null ? sessionStorage.removeItem('draft') : sessionStorage.setItem('draft', v); } catch (e) {} };
+  const restore = () => { try { box.value = sessionStorage.getItem('draft') || ''; } catch (e) {} count.textContent = 280 - box.value.length; };
+  document.querySelector('form').addEventListener('submit', () => keep(box.value));
+  const NOT_SENT = {
+    word: 'Not sent. Please reword it and send it again.',
+    link: 'Not sent: web addresses aren\u2019t shown. Name the site, library or platform instead, and send it again.',
+    busy: 'Not sent: lots of responses are arriving at once. Please wait a minute and send it again.'
+  };
+  if (q.get('sent') === 'live') { msg.textContent = 'Sent. Watch for it on the screen in the next few seconds.'; keep(null); }
+  if (q.get('sent') === 'review') { msg.textContent = 'Sent. It will appear on the screen after a quick review.'; keep(null); }
+  if (q.get('sent') === 'no') { msg.textContent = NOT_SENT[q.get('why')] || NOT_SENT.word; restore(); }
+  if (q.get('wait')) { msg.textContent = 'Not sent: that was a lot at once. Please wait a minute and send it again.'; restore(); }
+  if (q.get('empty')) msg.textContent = 'Type something first.';
+
+  // the remote: both buttons send the question picked above, so the page comes back to it
+  // (the film's form, with remote-q2, is hidden for now, so each is set only if it's there)
+  const remoteQ = () => ['remote-q', 'remote-q2'].forEach(id => { const f = document.getElementById(id); if (f) f.value = menu.value; });
+  menu.addEventListener('change', remoteQ);
+  remoteQ();
+  // Every second, ask the server what the screen shows. The film button says what tapping it
+  // will do. While someone's change is still in its short pause, that button is hidden, and a
+  // line says when it's back, so there's never a button that won't work.
+  // fForm is null while the film button is hidden; every line that uses it checks first
+  const qForm = document.getElementById('remote-q').form, fEl = document.getElementById('remote-q2'), fForm = fEl ? fEl.form : null;
+  const back = document.getElementById('remote-wait');
+  const poll = () => {
+    if (document.visibilityState !== 'visible') return;
+    fetch('/api/state', { cache: 'no-store' }).then(r => r.json()).then(st => {
+      if (fForm) {
+        document.getElementById('remote-play').value = st.playing ? '0' : '1';
+        document.getElementById('remote-film').textContent = st.playing ? 'Pause the film on the big screen' : 'Play the film on the big screen';
+      }
+      const shown = QUESTIONS.find(x => x.id === st.question);
+      document.getElementById('remote-now').textContent = shown
+        ? 'Now showing: \u201c' + plain(shown.text) + '\u201d' + (fForm ? ' The film is ' + (st.playing ? 'playing.' : 'paused.') : '')
+        : '';
+      qForm.hidden = st.questionWait > 0;
+      if (fForm) fForm.hidden = st.filmWait > 0;
+      const wait = fForm ? max(st.questionWait, st.filmWait) : st.questionWait;
+      back.textContent = wait ? 'The big screen just changed. ' + (qForm.hidden && (!fForm || fForm.hidden) ? 'The buttons are' : 'A button is') + ' back in ' + wait + (wait === 1 ? ' second.' : ' seconds.') : '';
+    }).catch(() => {});
+  };
+  const max = Math.max;
+  poll();
+  setInterval(poll, 1000);
+  document.addEventListener('visibilitychange', poll);
+  const CTL = {
+    question: 'The big screen is changing to this question.',
+    play: 'The film is starting on the big screen.',
+    pause: 'The film is pausing on the big screen.',
+    wait: 'Someone just changed the big screen. Try again in ' + (q.get('s') || 'a few') + (q.get('s') === '1' ? ' second.' : ' seconds.')
+  };
+  if (CTL[q.get('ctl')]) document.getElementById('remote-msg').textContent = CTL[q.get('ctl')];
+
+  // once a message has shown, take it out of the address, so reloading or going back shows a
+  // fresh page instead of an old message (a button press is never sent again either way:
+  // each one is sent once, and one that comes during a pause is dropped, not saved for later)
+  history.replaceState(null, '', '/respond?q=' + encodeURIComponent(menu.value) + location.hash);
+  menu.addEventListener('change', () => history.replaceState(null, '', '/respond?q=' + encodeURIComponent(menu.value)));
+</script>
+</body>
+</html>

@@ -1,0 +1,555 @@
+// =====================================================================
+//  THE ZINE — made on the phone (or any browser) when someone taps "Download the zine".
+//
+//  A letter-size, landscape PDF with two parts:
+//    for reading on a phone (first)  each panel of side 1 as its own page, in reading order,
+//            the right way up, then side 2 as one page. A phone shows one at a time.
+//    for printing (last two pages)   side 1 and side 2, set to print two-sided. The print
+//            dialog starts on just these two pages.
+//  side 1  eight panels drawn from public/zine-content.js, the zine's words. Change the words
+//          there; this file lays them out. Each panel is drawn upright on its own, then placed
+//          on the sheet, turned upside down where the fold needs it.
+//  side 2  made fresh each time: every response to the question, newest first, as one wall
+//          of text, each starting with a heart. Over it, in black bars, the question and the
+//          date; and a white "your panel" box for the reader to add to.
+//
+//  It's built entirely in the browser with pdf-lib (public/lib/pdf-lib.min.js, MIT license),
+//  so no outside service is involved and the server only sends the responses it already shows.
+// =====================================================================
+
+const ZINE = {
+  page: [792, 612],               // letter, landscape, in points (72 to an inch)
+  wall: { left: 52, right: 22, top: 30, bottom: 22 },   // margins of the wall of responses
+  wallMax: 60, wallMin: 6,        // the wall's type size: as large as fills the page (up to wallMax), down to wallMin when there are many responses
+  leading: 1.22,                  // line spacing, as a multiple of the type size
+  title: { x: 36, top: 86, width: 300, size: 22 },      // the black bars with the question
+  panel: { x: 26, top: 335, width: 176, size: 9 },      // the white "your panel" box, to the bottom edge
+  panelText: ['Your panel: ', 'Add your idea here. Then copy the whole zine and pass it on.'],
+  // side 1's type styles: size in points, line spacing, and whether the words sit on black bars
+  margin: 14,
+  styles: {
+    title:   { size: 16, leading: 1.25, bar: true },
+    heading: { size: 11, leading: 1.3, bar: true },
+    body:    { size: 9.5, leading: 1.35 },
+    small:   { size: 7.5, leading: 1.4 },
+    subtitle:{ size: 7, leading: 1.3 },   // one line under the title, so a little smaller than body
+    tiny:    { size: 6.5, leading: 1.35 },
+    edition: { size: 9.5, leading: 1.35 },   // the cover's question: this issue's title
+    space:   { gap: 10 },
+    qr:      { gap: 8 },
+    hearts:  { size: 9, gap: 10 }
+  },
+  // Side 1's panels, in reading order: column and row (from the top left, 4 across and 2 down,
+  // as on a one-sheet, eight-page zine) and whether that panel is printed upside down.
+  // Check this against your design once it's in, and change the order if needed.
+  panels: [
+    { col: 3, row: 1, flip: false },   // 1 front cover
+    { col: 3, row: 0, flip: true },    // 2
+    { col: 2, row: 0, flip: true },    // 3
+    { col: 1, row: 0, flip: true },    // 4
+    { col: 0, row: 0, flip: true },    // 5
+    { col: 0, row: 1, flip: false },   // 6
+    { col: 1, row: 1, flip: false },   // 7
+    { col: 2, row: 1, flip: false }    // 8 back cover
+  ]
+};
+
+// a heart, as a shape (the PDF's built-in fonts have no heart character)
+const HEART_PATH = 'M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z';
+
+// the QR code library (public/lib/qrcode.js, MIT license), loaded only when a zine is made
+function loadQrLib() {
+  if (window.qrcode) return Promise.resolve(window.qrcode);
+  return new Promise((ok, fail) => {
+    const s = document.createElement('script');
+    s.src = '/lib/qrcode.js';
+    s.onload = () => ok(window.qrcode);
+    s.onerror = fail;
+    document.head.appendChild(s);
+  });
+}
+// the QR code's squares, as rows of true (dark) and false (light)
+function qrGridFor(make, url) {
+  const code = make(0, 'M');
+  code.addData(url);
+  code.make();
+  const n = code.getModuleCount(), grid = [];
+  for (let r = 0; r < n; r++) { grid.push([]); for (let c = 0; c < n; c++) grid[r].push(code.isDark(r, c)); }
+  return grid;
+}
+
+function loadPdfLib() {
+  if (window.PDFLib) return Promise.resolve(window.PDFLib);
+  return new Promise((ok, fail) => {
+    const s = document.createElement('script');
+    s.src = '/lib/pdf-lib.min.js';
+    s.onload = () => ok(window.PDFLib);
+    s.onerror = fail;
+    document.head.appendChild(s);
+  });
+}
+
+// the responses to one question, newest first, with the starting ones from prompt.js last
+async function zineResponses(q) {
+  const list = await fetch('/api/responses', { cache: 'no-store' }).then(r => r.json());
+  const first = QUESTIONS[0].id;
+  const mine = list.filter(r => (r.prompt_id || first) === q.id)
+    .sort((a, b) => (a.created < b.created ? 1 : -1)).map(r => r.text);
+  return mine.concat(q.bank || []);
+}
+
+// Three buttons on the phone page, each one tap:
+//   Read it  opens the zine one page at a time, filling the screen (read.html; Back returns here)
+//   Send it  opens the phone's share sheet (text, AirDrop, email) with the zine and a message
+//   Print it opens the print dialog with just the two sides of the sheet. Every print dialog
+//            also offers "Save as PDF", so without a printer it saves the zine instead.
+// The server makes the zine (see /zine in server.js), with this same file, because phone
+// browsers, Firefox above all, won't reliably show a PDF made inside the page. On the phone
+// page this file only asks the server for it.
+let zineReady = null;                    // set by makeZine, on the server
+let zineFetched = null;                  // { id, file, at }: the zine already fetched for Send
+
+const zineToday = () => new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+function zineUrl(q, print) {
+  return (print ? '/zine/print' : '/zine') + '?q=' + encodeURIComponent(q.id) + '&date=' + encodeURIComponent(zineToday());
+}
+const MOBILE = /iPad|iPhone|iPod|Android|Mobi/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+async function fetchZine(q) {
+  const r = await fetch(zineUrl(q), { cache: 'no-store' });
+  if (!r.ok) throw new Error('zine ' + r.status);
+  const name = decodeURIComponent((/filename\*=UTF-8''([^;]+)/.exec(r.headers.get('Content-Disposition') || '') || [])[1] || ZINE_CONTENT.title + '.pdf');
+  zineFetched = { id: q.id, file: new File([await r.blob()], name, { type: 'application/pdf' }), at: Date.now() };
+  return zineFetched.file;
+}
+// Called by the phone page once it has loaded, and again when the question changes: the zine
+// is fetched in the background, so Send can open the share sheet at once (phones only allow it
+// straight after a tap). Skipped on phones set to save data. Older than five minutes: fetched again.
+function prepareZine(q) {
+  if (navigator.connection && navigator.connection.saveData) return;
+  if (zineFetched && zineFetched.id === q.id && Date.now() - zineFetched.at < 5 * 60000) return;
+  const go = () => fetchZine(q).catch(() => {});
+  if (window.requestIdleCallback) requestIdleCallback(go, { timeout: 2000 }); else setTimeout(go, 800);
+}
+
+async function zineAction(q, action, button) {
+  const label = button.textContent;
+  const url = zineUrl(q, action === 'print');
+
+  // Read: the zine one page at a time, filling the screen, with arrows (read.html)
+  if (action === 'read') { location.href = '/read?q=' + encodeURIComponent(q.id); return; }
+
+  if (action === 'print') {
+    if (MOBILE) { location.href = url; return; }   // phones: the sheet opens, then Share > Print
+    button.textContent = 'Making the zine…';
+    const frame = document.createElement('iframe');
+    frame.style.cssText = 'position:fixed;width:0;height:0;border:0;opacity:0';
+    frame.src = url;
+    frame.onload = () => {
+      button.textContent = label;
+      try { frame.contentWindow.focus(); frame.contentWindow.print(); }
+      catch (e) { location.href = url; }   // couldn't print from the frame: open it to print
+    };
+    document.body.appendChild(frame);
+    setTimeout(() => frame.remove(), 10 * 60000);
+    return;
+  }
+
+  // Send
+  const fresh = zineFetched && zineFetched.id === q.id && Date.now() - zineFetched.at < 5 * 60000;
+  let file = fresh ? zineFetched.file : null;
+  if (!file) {
+    button.textContent = 'Making the zine…';
+    try { file = await fetchZine(q); } catch (e) { file = null; }
+    button.textContent = label;
+  }
+  const link = new URL(zineUrl(q), location.href).href;
+  try {
+    if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({ files: [file], text: ZINE_CONTENT.message });
+    } else if (navigator.share) {
+      // browsers that can't share a file (Firefox on Android, some others) share a link to it
+      await navigator.share({ title: ZINE_CONTENT.title, text: ZINE_CONTENT.message, url: link });
+    } else {
+      // no share sheet (most computers): save the zine, to attach anywhere
+      const a = document.createElement('a');
+      a.href = url; a.download = file ? file.name : '';
+      document.body.appendChild(a); a.click(); a.remove();
+    }
+  } catch (e) {
+    // the share sheet only opens straight after a tap; if fetching took too long, one more tap
+    // opens it (the zine is ready by then). Closing the sheet on purpose also lands here: fine.
+    if (e.name === 'NotAllowedError') button.textContent = '♥ Tap again to send';
+  }
+}
+
+// Draws one line of words and hearts. Words between hearts are drawn as one string, not word
+// by word: the PDF's Helvetica isn't embedded, so a reader without Helvetica swaps in a font
+// with different widths, and word-by-word placement would leave uneven gaps.
+function drawLine(pg, line, left, base, size, ink, font) {
+  let run = null;
+  const flush = () => { if (run) pg.drawText(run.text, { x: left + run.x, y: base, size, font, color: ink }); run = null; };
+  line.forEach(t => {
+    if (t.heart) { flush(); pg.drawSvgPath(HEART_PATH, { x: left + t.x, y: base + size * 0.82, scale: size * 0.034, color: ink }); }
+    else if (run) run.text += ' ' + t.w;
+    else run = { x: t.x, text: t.w };
+  });
+  flush();
+}
+
+// The same, with the line stretched to `width`: the extra space is shared between the gaps,
+// so the words fill the line edge to edge (justified). Spaces inside a run of words widen
+// through the PDF's word spacing, which holds even when a reader swaps in a different font.
+function drawLineJustified(pg, line, left, base, size, ink, font, width) {
+  const n = line.length, end = n ? line[n - 1].x + line[n - 1].width : 0;
+  const e = n > 1 ? Math.max(0, width - end) / (n - 1) : 0;
+  const { setWordSpacing } = PDFLib;
+  let run = null;
+  const flush = () => {
+    if (!run) return;
+    pg.pushOperators(setWordSpacing(e));
+    pg.drawText(run.text, { x: left + run.x, y: base, size, font, color: ink });
+    pg.pushOperators(setWordSpacing(0));
+    run = null;
+  };
+  line.forEach((t, k) => {
+    const x = t.x + k * e;
+    if (t.heart) { flush(); pg.drawSvgPath(HEART_PATH, { x: left + x, y: base + size * 0.82, scale: size * 0.034, color: ink }); }
+    else if (run) run.text += ' ' + t.w;
+    else run = { x, text: t.w };
+  });
+  flush();
+}
+
+// Draws one panel's blocks, top to bottom, on an upright page the size of one panel.
+// Words wrap to the panel's width; a lone ♥ becomes a heart shape (the built-in fonts have none).
+// The site's stretched type, still. On the screen a letter is cut through its middle and the thin
+// slice at the cut is drawn long, a slab that leans. Here a few letters in each title on black bars
+// do the same: a slice just above the baseline is pulled down and to the left, at the screen's
+// slant, as a black slab out of the bar, crossing whatever is below it. The phone pages
+// (read.html) pull the same letters, chosen by pickPulls, so the two match.
+const PULL = {
+  on: false,             // OFF for now (Dec 2026): the slabs read as confusing. true brings them back, in the PDF and on the phone pages
+  slant: 0.55,           // how far a slab leans: across, per point down (the screen's SLANT)
+  at: 0.2,               // where the letter is cut, as a share of the type size above the baseline
+  heading: { count: 2, length: 30 },   // panel titles: letters pulled, and their slabs' length in points
+  title:   { count: 2, length: 46 },   // the cover title
+  question:{ count: 2, length: 130 },  // each line of the question on the back
+  edition: { count: 2, length: 24, always: true }   // the cover's question: stretched even while `on` is false
+};
+// which letters of a line to pull: up to `count`, spread along it, the same every time for the
+// same words. Returns [{ i: position in the text, len: length multiplier }]
+function pickPulls(text, count) {
+  const spots = [];
+  [...text].forEach((ch, i) => { if (/[A-Za-z]/.test(ch)) spots.push(i); });
+  if (!spots.length) return [];
+  let h = 7; for (const ch of text) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  const picks = [];
+  for (let k = 0; k < count; k++) {
+    const share = (k + 0.3 + ((h >>> (k * 4)) % 5) * 0.08) / count;
+    const i = spots[Math.min(spots.length - 1, Math.floor(share * spots.length))];
+    if (!picks.some(p => p.i === i)) picks.push({ i, len: [1, 0.7, 1.35][(h >>> (k * 2 + 1)) % 3] });
+  }
+  return picks;
+}
+// draws one pulled letter's slab: the slice of `ch` at the cut, stretched `length` points down
+function drawPull(pg, font, ch, x, base, size, length, rgb) {
+  const { pushGraphicsState, popGraphicsState, concatTransformationMatrix, rectangle, clip, endPath } = PDFLib;
+  const yc = base + size * PULL.at, thin = size * 0.1, k = length / thin, f = yc - length - k * yc, sh = PULL.slant;
+  // stretches the thin slice [yc, yc + thin] to [yc - length, yc], leaning as it goes down
+  pg.pushOperators(pushGraphicsState(), concatTransformationMatrix(1, 0, sh * k, k, sh * (f - yc), f),
+    rectangle(x - 0.5, yc, font.widthOfTextAtSize(ch, size) + 1, thin), clip(), endPath());
+  pg.drawText(ch, { x, y: base, size, font, color: rgb(0, 0, 0) });
+  pg.pushOperators(popGraphicsState());
+}
+// pulls letters of one line of white-on-black words, drawn starting at `left`
+function pullLine(pg, font, text, left, base, size, opts, rgb) {
+  if (!PULL.on && !opts.always) return;
+  pickPulls(text, opts.count).forEach(p => {
+    drawPull(pg, font, text[p.i], left + font.widthOfTextAtSize(text.slice(0, p.i), size), base, size, opts.length * p.len, rgb);
+  });
+}
+
+function drawPanel(pg, panel, font, clean, rgb, ctx) {
+  const { width: pw, height: ph } = pg.getSize(), m = ZINE.margin, maxW = pw - 2 * m;
+  pg.drawRectangle({ x: 0, y: 0, width: pw, height: ph, color: rgb(1, 1, 1) });
+  const wrap = (text, size) => {
+    const lines = [[]];
+    let x = 0;
+    text.split(/\s+/).filter(Boolean).forEach(raw => {
+      const heart = raw === '\u2665', w = heart ? size * 0.85 : font.widthOfTextAtSize(clean(raw), size);
+      const gap = x > 0 ? font.widthOfTextAtSize(' ', size) : 0;
+      if (x + gap + w > maxW && x > 0) { lines.push([]); x = 0; }
+      const lx = x + (x > 0 ? font.widthOfTextAtSize(' ', size) : 0);
+      lines[lines.length - 1].push({ heart, w: heart ? '' : clean(raw), x: lx, width: w });
+      x = lx + w;
+    });
+    return lines;
+  };
+  const fill = t => (t || '').replace(/\{date\}/g, ctx.date).replace(/\{question\}/g, ctx.question || '').replace(/\{series\}/g, ctx.series || '');
+  const styleOf = b => { const st = ZINE.styles[b.style] || ZINE.styles.body; return b.fit ? { ...st, size: b.fit } : st; };
+  const heightOf = b => {
+    const s = styleOf(b);
+    if (b.style === 'space') return b.size || s.gap;
+    if (b.style === 'qr') return (b.size || 90) + s.gap;
+    if (b.style === 'hearts') return s.size + s.gap;
+    return wrap(fill(b.text), s.size).length * s.size * s.leading + s.size * 0.4;
+  };
+  const drawBlock = (b, top) => {           // top: distance from the panel's top edge
+    const s = styleOf(b);
+    if (b.style === 'space') return top + (b.size || s.gap);
+    if (b.style === 'qr') {
+      // black squares on the white page; the margin around it is the code's own quiet zone
+      const size = b.size || 90, n = ctx.qr.length, cell = size / n, x0 = m, y0 = ph - top - size;
+      ctx.qr.forEach((row, r) => row.forEach((dark, c) => {
+        if (dark) pg.drawRectangle({ x: x0 + c * cell, y: y0 + (n - 1 - r) * cell, width: cell + 0.05, height: cell + 0.05, color: rgb(0, 0, 0) });
+      }));
+      // reading on a phone, you can't scan your own screen, so the code is also a link to tap
+      if (ctx.qrUrl) {
+        const pdf = pg.doc.context;
+        pg.node.addAnnot(pdf.register(pdf.obj({
+          Type: 'Annot', Subtype: 'Link', Rect: [x0, y0, x0 + size, y0 + size], Border: [0, 0, 0],
+          A: { Type: 'Action', S: 'URI', URI: PDFLib.PDFString.of(ctx.qrUrl) }
+        })));
+      }
+      return top + heightOf(b);
+    }
+    if (b.style === 'hearts') {
+      // as many hearts as fit across, evenly spaced
+      const size = s.size, step = size * 1.6, count = Math.floor((maxW + step - size) / step), base = ph - top - size;
+      for (let k = 0; k < count; k++) pg.drawSvgPath(HEART_PATH, { x: m + k * step, y: base + size * 0.82, scale: size * 0.034, color: rgb(0, 0, 0) });
+      return top + heightOf(b);
+    }
+    const lh = s.size * s.leading, ink = s.bar ? rgb(1, 1, 1) : rgb(0, 0, 0);
+    const lines = wrap(fill(b.text), s.size);
+    lines.forEach((line, i) => {
+      const base = ph - top - (i + 1) * lh + (lh - s.size) / 2;
+      if (s.bar && line.length) {
+        const end = line[line.length - 1];
+        const barW = (end.x + end.width) * 1.06 + 6;
+        // a little extra width, so the bar still covers the words if a reader's device swaps in a wider font
+        pg.drawRectangle({ x: m - 3, y: base - s.size * 0.28, width: barW, height: lh, color: rgb(0, 0, 0) });
+      }
+      drawLine(pg, line, m, base, s.size, ink, font);
+      if (s.bar && i === lines.length - 1)
+        pullLine(pg, font, line.map(t => t.w).join(' '), m, base, s.size, b.style === 'title' ? PULL.title : PULL.heading, rgb);
+    });
+    return top + heightOf(b);
+  };
+  const blocks = panel.blocks || [];
+  const split = blocks.findIndex(b => b.at === 'bottom');
+  const topBlocks = split < 0 ? blocks : blocks.slice(0, split), bottomBlocks = split < 0 ? [] : blocks.slice(split);
+  // the cover's question gets as large as fits (9.5 down to 6 points) without reaching the
+  // blocks pinned to the bottom (the QR code), since questions differ in length
+  topBlocks.filter(b => b.style === 'edition').forEach(b => {
+    const room = ph - m - bottomBlocks.reduce((h, x) => h + heightOf(x), 0) - 6;
+    for (let size = ZINE.styles.edition.size; size >= 6; size -= 0.5) {
+      b.fit = size;
+      if (m + topBlocks.reduce((h, x) => h + heightOf(x), 0) <= room) break;
+    }
+  });
+  let top = m;
+  topBlocks.forEach(b => { top = drawBlock(b, top); });
+  let btop = ph - m - bottomBlocks.reduce((h, b) => h + heightOf(b), 0);
+  bottomBlocks.forEach(b => { btop = drawBlock(b, btop); });
+}
+
+async function makeZine(q, button) {
+  const label = button.textContent;
+  button.textContent = 'Making the zine\u2026';
+  try {
+    const { PDFDocument, StandardFonts, rgb, degrees, Duplex } = await loadPdfLib();
+    const doc = await PDFDocument.create();
+    doc.setTitle(ZINE_CONTENT.title);
+    doc.setAuthor(ZINE_CONTENT.author);
+    // ask printers to print both sides, flipping on the short edge (right for a landscape page).
+    // Most print dialogs follow this; a few ignore it, so "two-sided" may still need ticking.
+    doc.catalog.getOrCreateViewerPreferences().setDuplex(Duplex.DuplexFlipShortEdge);
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+
+    // the built-in fonts only have Western European letters; anything else is left out
+    const ok = {};
+    const clean = t => [...t].filter(ch => {
+      if (!(ch in ok)) { try { font.encodeText(ch); ok[ch] = true; } catch (e) { ok[ch] = false; } }
+      return ok[ch];
+    }).join('');
+
+    const [PW, PH] = ZINE.page;
+    const pw = PW / 4, ph = PH / 2;   // one panel
+
+    // what panels can show: today's date, and a QR code to this zine's question
+    const ctx = {
+      date: (typeof ZINE_DATE === 'string' && ZINE_DATE) || new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }),
+      question: clean(q.text.replace(/\*/g, '')).trim(),   // for {question}
+      // for {series}: "Issue 2 of 5", the question's place among the questions in prompt.js (hidden ones don't count)
+      series: 'Issue ' + (Math.max(0, QUESTIONS.findIndex(x => x.id === q.id)) + 1) + ' of ' + QUESTIONS.length,
+      qrUrl: ZINE_CONTENT.site + '/respond?q=' + encodeURIComponent(q.id),
+      qr: qrGridFor(await loadQrLib(), ZINE_CONTENT.site + '/respond?q=' + encodeURIComponent(q.id))
+    };
+    // side 1: each panel drawn upright on its own page (these are also the phone-reading pages)
+    const panelPages = ZINE_CONTENT.panels.map(panel => {
+      const pg = doc.addPage([pw, ph]);
+      doc.removePage(doc.getPageCount() - 1);   // drawn now, added to the PDF at the end
+      drawPanel(pg, panel, font, clean, rgb, ctx);
+      return pg;
+    });
+    // ...then placed on the sheet: four across, two down, the top row upside down for the fold
+    const frontPage = doc.addPage([PW, PH]);
+    doc.removePage(doc.getPageCount() - 1);
+    for (let i = 0; i < ZINE.panels.length && i < panelPages.length; i++) {
+      const p = ZINE.panels[i], x = p.col * pw, y = PH - (p.row + 1) * ph;
+      const piece = await doc.embedPage(panelPages[i]);
+      if (p.flip) frontPage.drawPage(piece, { x: x + pw, y: y + ph, width: pw, height: ph, rotate: degrees(180) });
+      else frontPage.drawPage(piece, { x, y, width: pw, height: ph });
+    }
+    // the cut: a dashed line across the middle two panels, where the sheet is slit before folding
+    frontPage.drawLine({ start: { x: pw, y: ph }, end: { x: 3 * pw, y: ph }, thickness: 0.4, color: rgb(0.6, 0.6, 0.6), dashArray: [3, 3] });
+
+    // side 2 (drawn now, added to the PDF at the end)
+    const page = doc.addPage([PW, PH]);
+    doc.removePage(doc.getPageCount() - 1);
+    page.drawRectangle({ x: 0, y: 0, width: PW, height: PH, color: rgb(1, 1, 1) });
+
+    // the wall: "♥ words words; ♥ words words; ..." filling the page
+    let entries = (await zineResponses(q)).map(t => clean(t).trim()).filter(Boolean);
+    const W = PW - ZINE.wall.left - ZINE.wall.right, Htot = PH - ZINE.wall.top - ZINE.wall.bottom;
+    const tokensOf = list => list.flatMap((t, i) => {
+      // responses are joined with "; ". A full stop at the end gives way to it; a ? or ! stays as it is
+      const last = i === list.length - 1;
+      const words = t.replace(/\.+$/, '').split(/\s+/);
+      if (!last && !/[?!]$/.test(words[words.length - 1])) words[words.length - 1] += ';';
+      return [{ heart: true }, ...words.map(w => ({ w }))];
+    });
+    // the question and date, on black bars over the wall: worked out first, so the wall's
+    // words can flow around them (and around the reader's panel) instead of hiding behind them
+    const date = ctx.date;   // the reader's date, the same as the cover's
+    const qt = clean(q.text.replace(/\*/g, '')).trim();
+    const words = qt.split(' ');   // just the question on the bars; the date gets its own line below
+    const T = ZINE.title, tl = [''];
+    words.forEach(w => {
+      const next = tl[tl.length - 1] ? tl[tl.length - 1] + ' ' + w : w;
+      if (font.widthOfTextAtSize(next, T.size) > T.width && tl[tl.length - 1]) tl.push(w); else tl[tl.length - 1] = next;
+    });
+    const P = ZINE.panel, AROUND = 10;   // points of space between the wall and what it flows around
+    // "Responses as of <date>", on its own line under the bars, in the body text's type from side 1
+    const asOf = 'Responses as of ' + date, asOfSize = ZINE.styles.body.size;
+    const asOfBase = T.top + tl.length * T.size * 1.2 + T.size * 0.28 + 6 + asOfSize;   // its baseline, from the top
+    const zones = tl.map((l, i) => ({
+      right: T.x + font.widthOfTextAtSize(l, T.size) * 1.06 + 8,
+      top: T.top + i * T.size * 1.2 + T.size * 0.28, bottom: T.top + (i + 1) * T.size * 1.2 + T.size * 0.28
+    })).concat([{ right: T.x + 3 + font.widthOfTextAtSize(asOf, asOfSize), top: asOfBase - asOfSize, bottom: asOfBase + asOfSize * 0.3 },
+      { right: P.x + P.width, top: P.top, bottom: PH }]);   // measured from the top of the page
+    // lays the wall out line by line; each line starts after anything it would run into
+    const layout = (list, size) => {
+      const space = font.widthOfTextAtSize(' ', size), heartW = size * 0.85, lh = size * ZINE.leading;
+      const lineAt = i => {
+        const top = ZINE.wall.top + i * lh, bottom = top + lh;
+        let left = ZINE.wall.left;
+        // above and below, only a hair of space (2 points), so a line beside a short last line of the
+        // question starts right after its question mark instead of after the longer line above it
+        zones.forEach(z => { if (top < z.bottom + 2 && bottom > z.top - 2) left = Math.max(left, z.right + AROUND); });
+        return { left, width: PW - ZINE.wall.right - left, items: [] };
+      };
+      const lines = [lineAt(0)];
+      let x = 0;
+      tokensOf(list).forEach(t => {
+        const w = t.heart ? heartW : font.widthOfTextAtSize(t.w, size);
+        if (x + (x > 0 ? space : 0) + w > lines[lines.length - 1].width && x > 0) { lines.push(lineAt(lines.length)); x = 0; }
+        lines[lines.length - 1].items.push({ ...t, x: x + (x > 0 ? space : 0), width: w });
+        x += (x > 0 ? space : 0) + w;
+      });
+      return lines;
+    };
+    const fits = (list, size) => layout(list, size).length <= Math.floor(Htot / (size * ZINE.leading));
+    // the wall's words are as large as will fill the page (up to WALL_MAX); only when there are
+    // too many responses to fit even at wallMin are the oldest left off
+    let size = ZINE.wallMin;
+    if (fits(entries, ZINE.wallMax)) size = ZINE.wallMax;
+    else if (fits(entries, ZINE.wallMin)) {
+      let lo = ZINE.wallMin, hi = ZINE.wallMax;
+      for (let k = 0; k < 14; k++) { const mid = (lo + hi) / 2; if (fits(entries, mid)) lo = mid; else hi = mid; }
+      size = Math.floor(lo * 4) / 4;
+    } else {
+      // too many to fit: keep as many of the newest as fit, oldest left off (found by halving, so it's quick)
+      let lo = 1, hi = entries.length;
+      while (lo < hi) { const mid = Math.ceil((lo + hi) / 2); if (fits(entries.slice(0, mid), size)) lo = mid; else hi = mid - 1; }
+      entries = entries.slice(0, lo);
+    }
+    const lh = size * ZINE.leading, wall = layout(entries, size);
+    // justified: every line but the last runs edge to edge, so the responses fill the page as a block
+    wall.forEach((line, i) => {
+      const base = PH - ZINE.wall.top - size - i * lh;
+      if (i < wall.length - 1) drawLineJustified(page, line.items, line.left, base, size, rgb(0, 0, 0), font, line.width);
+      else drawLine(page, line.items, line.left, base, size, rgb(0, 0, 0), font);
+    });
+
+    tl.forEach((l, i) => {
+      const y = PH - T.top - (i + 1) * T.size * 1.2;
+      page.drawRectangle({ x: T.x, y: y - T.size * 0.28, width: font.widthOfTextAtSize(l, T.size) * 1.06 + 8, height: T.size * 1.2, color: rgb(0, 0, 0) });   // extra width: covers the words even in a wider substitute font
+      page.drawText(l, { x: T.x + 3, y, size: T.size, font, color: rgb(1, 1, 1) });
+      pullLine(page, font, l, T.x + 3, y, T.size, PULL.question, rgb);   // slabs across the wall, like the screen
+    });
+    page.drawText(asOf, { x: T.x + 3, y: PH - asOfBase, size: asOfSize, font, color: rgb(0, 0, 0) });
+
+    // the reader's panel: a white box from here to the bottom edge
+    page.drawRectangle({ x: P.x, y: 0, width: P.width, height: PH - P.top, color: rgb(1, 1, 1) });
+    // ...outlined in dots, so it reads as a space to fill in. The bottom edge stays clear of
+    // where home printers can't print (about a quarter inch)
+    page.drawRectangle({ x: P.x, y: 22, width: P.width, height: PH - P.top - 22, borderColor: rgb(0, 0, 0), borderWidth: 1.2,
+      borderDashArray: [0.01, 4], borderLineCap: PDFLib.LineCapStyle.Round });
+    const pad = 8, lines = [[]];
+    let x = 0;
+    ZINE.panelText.forEach((part, k) => part.split(' ').filter(Boolean).forEach(w => {
+      const f = font, width = f.widthOfTextAtSize(w + ' ', P.size);
+      if (x + width > P.width - 2 * pad && x > 0) { lines.push([]); x = 0; }
+      lines[lines.length - 1].push({ w, f, x });
+      x += width;
+    }));
+    lines.forEach((line, i) => drawLine(page, line, P.x + pad, PH - P.top - pad - P.size - i * P.size * 1.3, P.size, rgb(0, 0, 0), font));
+
+    // for reading on a phone: side 1's panels one per page, the right way up, then side 2
+    if (frontPage) {
+      for (const pg of panelPages) {
+        const piece = await doc.embedPage(pg);
+        const shown = doc.addPage([pw, ph]);
+        shown.drawPage(piece, { x: 0, y: 0, width: pw, height: ph });
+        // keep the panel's links (the cover's QR code), which a drawn copy doesn't carry
+        const links = pg.node.Annots();
+        if (links) for (let k = 0; k < links.size(); k++) shown.node.addAnnot(links.get(k));
+      }
+      const whole = await doc.embedPage(page);
+      doc.addPage([PW, PH]).drawPage(whole, { x: 0, y: 0, width: PW, height: PH });
+    }
+    // for printing: the two sides, last; the print dialog starts on just these
+    if (frontPage) doc.addPage(frontPage);
+    doc.addPage(page);
+    const n = doc.getPageCount(), sides = frontPage ? 2 : 1;
+    doc.catalog.getOrCreateViewerPreferences().setPrintPageRange({ start: n - sides + 1, end: n });   // counted from 1, as PDF readers do
+    const bytes = await doc.save({ useObjectStreams: false });   // plain structure: read by the widest range of printers and viewers
+    // the file is named TheCorporationForPublicTechnology_<question>_<MM-DD-YY>.pdf, e.g.
+    // TheCorporationForPublicTechnology_SmallResistance_12-08-26.pdf. The date uses dashes, not
+    // slashes: a slash can't be part of a filename on any computer or phone.
+    const when = isNaN(new Date(ctx.date)) ? new Date() : new Date(ctx.date);
+    const two = n => String(n).padStart(2, '0');
+    const stamp = two(when.getMonth() + 1) + '-' + two(when.getDate()) + '-' + two(when.getFullYear() % 100);
+    const short = (q.short || q.id.replace(/(^|-)(\w)/g, (m, d, c) => c.toUpperCase())).replace(/[^A-Za-z0-9]/g, '');
+    const name = 'TheCorporationForPublicTechnology_' + short + '_' + stamp + '.pdf';
+    // a second, print-only file: just the two sides of the sheet, set to print two-sided
+    const printDoc = await PDFDocument.create();
+    printDoc.setTitle(ZINE_CONTENT.title);
+    printDoc.catalog.getOrCreateViewerPreferences().setDuplex(Duplex.DuplexFlipShortEdge);
+    (await printDoc.copyPages(doc, Array.from({ length: sides }, (_, k) => n - sides + k))).forEach(pg => printDoc.addPage(pg));
+    const printBytes = await printDoc.save({ useObjectStreams: false });
+    zineReady = {
+      id: q.id,
+      made: Date.now(),
+      file: new File([bytes], name, { type: 'application/pdf' }),
+      print: new File([printBytes], name.replace(/\.pdf$/, '_Print.pdf'), { type: 'application/pdf' })
+    };
+    return zineReady.file;
+  } catch (e) {
+    button.textContent = 'Couldn\u2019t make the zine. Try again.';
+    setTimeout(() => { button.textContent = label; }, 4000);
+    return null;
+  }
+}

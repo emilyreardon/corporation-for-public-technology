@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>The Corporation for Public Technology</title>
+<!--
+  THE ZINE, TO READ ON A PHONE: one panel at a time, filling the screen.
+  Swipe, tap the arrows, or use the arrow keys. The words come from zine-content.js (the same
+  file the printed zine uses), so they only ever need changing in one place. Sizes are measured
+  in the printed panel's own points, scaled to the screen, so each page looks like the print.
+-->
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #e9e9e9; color: #000;
+    font-family: Helvetica, Arial, sans-serif; -webkit-text-size-adjust: 100%; }
+  /* the pages sit side by side; the browser's own swipe moves between them and stops on each */
+  #pages { display: flex; height: calc(100dvh - 3.6rem); overflow-x: auto; overflow-y: hidden;
+    scroll-snap-type: x mandatory; scrollbar-width: none; }
+  #pages::-webkit-scrollbar { display: none; }
+  .page { flex: 0 0 100%; height: 100%; scroll-snap-align: center; scroll-snap-stop: always;
+    display: flex; align-items: center; justify-content: center; padding: .75rem; }
+  /* one panel: the printed panel's shape (198 by 306 points), as large as the screen allows */
+  .panel { position: relative; aspect-ratio: 198 / 306; height: min(100%, calc((100vw - 1.5rem) * 306 / 198));
+    background: #fff; box-shadow: 0 1px 6px rgba(0,0,0,.18); container-type: size; }
+  /* inside a panel, 1 point of the print = 100cqw / 198 */
+  .inner { height: 100%; padding: calc(14 * 100cqw / 198); display: flex; flex-direction: column;
+    overflow: hidden; }   /* every panel fits: sizes scale with the screen, so the layout is the same on any phone */
+  h2.b { font-weight: normal; }
+  .b { margin: 0 0 calc(var(--s) * .4 * 100cqw / 198); font-size: calc(var(--s) * 100cqw / 198); line-height: var(--l); }
+  .title   { --s: 16;  --l: 1.25; }
+  .heading { --s: 11;  --l: 1.3; }
+  .body    { --s: 9.5; --l: 1.35; }
+  .small   { --s: 7.5; --l: 1.4; }
+  .subtitle { --s: 7; --l: 1.3; white-space: nowrap; }
+  .tiny    { --s: 6.5; --l: 1.35; }
+  .edition { --s: 9.5; --l: 1.35; }   /* the cover's question, this issue's title (its issue number is the tiny line above); shrinks to fit, see below the panels */
+  .hearts  { --s: 9;   --l: 1; letter-spacing: .6em; white-space: nowrap; overflow: hidden; }
+  /* white words on black bars, the bar following each line */
+  .bar > span { background: #000; color: #fff; padding: 0 calc(3 * 100cqw / 198);
+    -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+  .gap { flex: 0 0 auto; }
+  /* pulled letters, as on the screen and the printed zine (zine.js's PULL): a thin slice of the
+     letter just above its baseline is stretched down and to the left as a black slab. --k is how
+     far: 10 x the slab's length / the type size, so it matches the print at any screen size. */
+  .pull { position: relative; }
+  .pull::after { content: attr(data-ch); position: absolute; left: 0; top: 0; line-height: normal; color: #000;
+    clip-path: inset(50% 0 41% 0); transform-origin: 0 50%; transform: skewX(-28.8deg) scaleY(var(--k));
+    pointer-events: none; }
+  .measuring .pull::after { display: none; }   /* slabs are left out while the back's words are fitted */
+  .bottom { margin-top: auto !important; }
+  .qr { display: block; margin: 0 0 calc(8 * 100cqw / 198); }
+  .qr-link { display: block; width: max-content; }
+  /* the back: everyone's responses */
+  /* the back of the sheet, as printed: one landscape page (792 by 612 points). On a phone held
+     upright it's turned sideways to fill the screen, like turning the sheet over; held sideways,
+     it sits the right way up. Inside it, 1 point = 100cqw / 792. */
+  .backpage { position: relative; padding: 0; }
+  .label { position: absolute; top: .5rem; left: 0; right: 0; margin: 0; text-align: center; font-size: .8rem; color: #555; }
+  .sheet { position: absolute; left: 50%; top: calc(50% + .6rem); background: #fff; box-shadow: 0 1px 6px rgba(0,0,0,.18);
+    container-type: size; overflow: hidden;
+    --aw: calc(100vw - 1.5rem); --ah: calc(100dvh - 3.6rem - 3rem);
+    --w: min(var(--ah), calc(var(--aw) * 792 / 612)); width: var(--w); height: calc(var(--w) * 612 / 792);
+    transform: translate(-50%, -50%) rotate(90deg); }
+  @media (orientation: landscape) {
+    .sheet { --w: min(var(--aw), calc(var(--ah) * 792 / 612)); transform: translate(-50%, -50%); }
+  }
+  /* the wall of answers fills the sheet; the question and "your panel" sit in it, at the
+     printed sheet's places, with the answers flowing around them so none are hidden */
+  .wall { position: absolute; margin: 0; overflow: hidden; line-height: 1.22;
+    top: calc(30 * 100cqw / 792); right: calc(22 * 100cqw / 792); bottom: calc(22 * 100cqw / 792); left: calc(52 * 100cqw / 792);
+    font-size: calc(var(--ws, 13) * 100cqw / 792);
+    text-align: justify; }   /* edge to edge, as on the printed sheet */
+  .qbar { float: left; clear: left; width: calc(300 * 100cqw / 792); margin: calc(34 * 100cqw / 792) calc(14 * 100cqw / 792) calc(10 * 100cqw / 792) 0;
+    font-size: calc(max(22, var(--ws, 13) * 1.15) * 100cqw / 792); line-height: 1.25; font-weight: normal; }
+  .qbar .asof { display: block; margin-top: calc(6 * 100cqw / 792); font-size: calc(9.5 * 100cqw / 792); line-height: 1.3; color: #000; }
+  .qbar > span:not(.asof) { background: #000; color: #fff; padding: 0 calc(4 * 100cqw / 792);
+    -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+  .push { float: left; width: 0; height: calc(100% - 255 * 100cqw / 792); }
+  .yours { float: left; clear: left; width: calc(176 * 100cqw / 792); height: calc(255 * 100cqw / 792);
+    margin: 0 calc(14 * 100cqw / 792) 0 0; padding: calc(8 * 100cqw / 792);
+    border: max(1px, calc(1.2 * 100cqw / 792)) dotted #000;   /* the space to fill in, as on the printed sheet */
+    font-size: calc(max(9, var(--ws, 13) * .7) * 100cqw / 792); line-height: 1.3; text-decoration: none; }
+  a { color: inherit; }
+  .actions { display: flex; flex-direction: column; gap: calc(7 * 100cqw / 198); margin-top: calc(10 * 100cqw / 198); }
+  .actions button, .actions a { font: inherit; font-size: calc(10 * 100cqw / 198); text-align: left;
+    background: #000; color: #fff; border: 0; padding: calc(6 * 100cqw / 198) calc(9 * 100cqw / 198);
+    text-decoration: none; cursor: pointer; }
+  /* the arrows and page count, along the bottom */
+  nav { height: 3.6rem; display: flex; align-items: center; justify-content: space-between;
+    padding: 0 .75rem calc(env(safe-area-inset-bottom) * .5); }
+  nav button { font: inherit; font-size: 1.6rem; width: 3.2rem; height: 2.8rem; border: 0;
+    background: #000; color: #fff; cursor: pointer; }
+  nav button:disabled { opacity: .25; cursor: default; }
+  #count { font-size: .9rem; }
+  .sr { position: absolute; left: -9999px; }
+</style>
+</head>
+<body>
+<main id="pages" aria-live="polite"></main>
+<nav>
+  <button id="prev" aria-label="Previous page">&#8249;</button>
+  <span id="count"></span>
+  <button id="next" aria-label="Next page">&#8250;</button>
+</nav>
+<script src="/prompt.js"></script>
+<script src="/zine-content.js"></script>
+<script src="/zine.js"></script>
+<script>
+(async () => {
+  const params = new URLSearchParams(location.search);
+  const q = QUESTIONS.find(x => x.id === params.get('q')) || QUESTIONS[0];
+  const date = zineToday();
+  const pages = document.getElementById('pages');
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  // a line of words on black bars, with some letters pulled (the same letters zine.js picks)
+  const barText = (text, count, length, size, pickFrom) => {
+    const span = el('span');
+    const from = pickFrom == null ? 0 : text.lastIndexOf(pickFrom);
+    // no pulled letters while zine.js's PULL.on is false
+    const pulls = !PULL.on ? [] : pickPulls(pickFrom == null ? text : pickFrom, count).map(p => ({ i: p.i + Math.max(0, from), len: p.len }));
+    let last = 0;
+    pulls.sort((a, b) => a.i - b.i).forEach(p => {
+      span.append(document.createTextNode(text.slice(last, p.i)));
+      const ch = el('span', 'pull', text[p.i]); ch.dataset.ch = text[p.i];
+      ch.style.setProperty('--k', (10 * length * p.len / size).toFixed(1));
+      span.append(ch); last = p.i + 1;
+    });
+    span.append(document.createTextNode(text.slice(last)));
+    return span;
+  };
+  const page = () => { const p = el('section', 'page'), panel = el('div', 'panel'), inner = el('div', 'inner'); panel.append(inner); p.append(panel); pages.append(p); return inner; };
+
+  // the QR code, as squares in an SVG
+  let grid = null;
+  try { grid = qrGridFor(await loadQrLib(), ZINE_CONTENT.site + '/respond?q=' + encodeURIComponent(q.id)); } catch (e) {}
+  const qrSvg = size => {
+    const n = grid.length, ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', `0 0 ${n} ${n}`); svg.setAttribute('class', 'qr');
+    svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', 'QR code to answer this zine’s question');
+    svg.style.width = svg.style.height = `calc(${size} * 100cqw / 198)`;
+    let d = '';
+    grid.forEach((row, r) => row.forEach((dark, c) => { if (dark) d += `M${c} ${r}h1.02v1.02h-1.02z`; }));
+    const path = document.createElementNS(ns, 'path'); path.setAttribute('d', d); svg.append(path);
+    return svg;
+  };
+
+  // panels 1 to 8, from the same blocks the printed zine uses
+  ZINE_CONTENT.panels.forEach(panel => {
+    const inner = page();
+    let bottom = false;
+    (panel.blocks || []).forEach(b => {
+      let node;
+      if (b.style === 'space') { node = el('div', 'gap'); node.style.height = `calc(${b.size || 10} * 100cqw / 198)`; }
+      else if (b.style === 'qr') {   // the code is also a link: on a phone you can't scan your own screen
+        if (!grid) return;
+        node = el('a', 'qr-link'); node.href = '/respond?q=' + encodeURIComponent(q.id); node.append(qrSvg(b.size || 90));
+      }
+      else if (b.style === 'hearts') node = el('div', 'b hearts', '♥'.repeat(20));
+      else {
+        const series = 'Issue ' + (Math.max(0, QUESTIONS.indexOf(q)) + 1) + ' of ' + QUESTIONS.length;   // as in zine.js
+        const text = (b.text || '').replace(/\{date\}/g, date).replace(/\{question\}/g, q.text.replace(/\*/g, '')).replace(/\{series\}/g, series);
+        node = el(b.style === 'title' || b.style === 'heading' ? 'h2' : 'p', 'b ' + (b.style || 'body'));
+        if (b.style === 'title' || b.style === 'heading') {
+          node.classList.add('bar');
+          const P = b.style === 'title' ? PULL.title : PULL.heading, size = b.style === 'title' ? 16 : 11;
+          // the cover title's pulled letters are in its last line, as in the print
+          node.append(barText(text, P.count, P.length, size, b.style === 'title' ? text.split(' ').pop() : null));
+        }
+        else node.textContent = text;
+      }
+      if (b.at === 'bottom' && !bottom) { node.classList.add('bottom'); bottom = true; }
+      inner.append(node);
+    });
+  });
+
+  // the cover's question shrinks (9.5 down to 6 points) until the cover fits, as in the print
+  document.querySelectorAll('.edition').forEach(ed => {
+    const inner = ed.closest('.inner');
+    inner.classList.add('measuring');   // the slabs are left out while measuring
+    for (let size = 9.5; size >= 6 && inner.scrollHeight > inner.clientHeight + 1; size -= 0.5) ed.style.setProperty('--s', size);
+    inner.classList.remove('measuring');
+  });
+
+  // the back of the sheet: everyone's responses to this question, newest first, as one wall
+  // of text, with the question and today's date on black bars, as on the printed zine
+  const backPage = el('section', 'page backpage'); pages.append(backPage);
+  backPage.append(el('p', 'label', 'The back of the zine: everyone\u2019s answers, as of today'));
+  const sheet = el('div', 'sheet'); backPage.append(sheet);
+  const wall = el('div', 'wall'); sheet.append(wall);
+  const qbar = el('h2', 'qbar'); qbar.append(barText(q.text.replace(/\*/g, ''), 4, PULL.question.length, 22));
+  qbar.append(el('span', 'asof', 'Responses as of ' + date));   // its own line, in the body text's type, as on the print
+  const push = el('span', 'push');
+  const yours = el('a', 'yours'); yours.href = '/respond?q=' + encodeURIComponent(q.id);
+  const yb = el('strong', '', 'Your panel: ');
+  yours.append(yb, document.createTextNode('add your answer here. It joins the back of the next copy.'));
+  const words = el('span', '', 'Loading responses\u2026');
+  wall.append(qbar, push, yours, words);
+  // the wall's words are as large as will fit (on the printed sheet they stay 13 points or smaller)
+  const fitWall = () => {
+    sheet.classList.add('measuring');
+    let lo = 4, hi = 48;
+    hi = 60;   // as on the printed sheet: as large as fills the page
+    for (let k = 0; k < 12; k++) { const mid = (lo + hi) / 2; wall.style.setProperty('--ws', mid); if (wall.scrollHeight <= wall.clientHeight + 1) lo = mid; else hi = mid; }
+    wall.style.setProperty('--ws', lo);
+    sheet.classList.remove('measuring');
+  };
+  zineResponses(q).then(list => {
+    words.textContent = '';
+    if (!list.length) words.textContent = 'No responses yet. Be the first.';
+    // joined with "; " as on the print: a full stop gives way to it, a ? or ! stays
+    list.forEach((t, i) => {
+      let text = t.trim();
+      if (i < list.length - 1) text = /[?!]$/.test(text) ? text + ' ' : text.replace(/\.+$/, '') + '; ';
+      words.append(el('span', 'heart', '\u2665 '), document.createTextNode(text));
+    });
+    fitWall();
+  }).catch(() => { words.textContent = 'The responses couldn\u2019t load just now.'; });
+  window.addEventListener('resize', () => requestAnimationFrame(fitWall));
+
+  // the last page: pass it on
+  const end = page();
+  const eh = el('h2', 'b heading bar'); eh.append(el('span', '', 'PASS IT ON')); end.append(eh);
+  end.append(el('p', 'b body', 'Add your answer, then send this zine to someone, or print it and fold it into a little book.'));
+  const actions = el('div', 'actions');
+  const answer = el('a', '', '♥ Add your answer'); answer.href = '/respond?q=' + encodeURIComponent(q.id);
+  const send = el('button', '', '♥ Send it'); send.addEventListener('click', () => zineAction(q, 'send', send));
+  const print = el('button', '', '♥ Print it'); print.addEventListener('click', () => zineAction(q, 'print', print));
+  const pdf = el('a', '', '♥ Save the PDF'); pdf.href = zineUrl(q);
+  actions.append(answer, send, print, pdf); end.append(actions);
+  prepareZine(q);   // fetched now, so Send opens the share sheet at once
+
+  // moving between pages
+  const all = [...pages.children], prev = document.getElementById('prev'), next = document.getElementById('next'), count = document.getElementById('count');
+  const current = () => Math.round(pages.scrollLeft / pages.clientWidth);
+  const go = i => pages.scrollTo({ left: Math.max(0, Math.min(all.length - 1, i)) * pages.clientWidth, behavior: 'smooth' });
+  const show = () => { const i = current(); count.textContent = (i + 1) + ' / ' + all.length; prev.disabled = i === 0; next.disabled = i === all.length - 1; };
+  prev.addEventListener('click', () => go(current() - 1));
+  next.addEventListener('click', () => go(current() + 1));
+  document.addEventListener('keydown', e => { if (e.key === 'ArrowRight') go(current() + 1); if (e.key === 'ArrowLeft') go(current() - 1); });
+  pages.addEventListener('scroll', () => requestAnimationFrame(show));
+  window.addEventListener('resize', () => go(current()));
+  show();
+})();
+</script>
+</body>
+</html>

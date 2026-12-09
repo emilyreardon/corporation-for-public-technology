@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Interfaces: live responses</title>
+  <style>
+    html, body { margin: 0; background: #000; }
+    canvas { display: block; margin: 0 auto; }   /* its size is set to fit the screen in common.js */
+    /* hidden from sight, but read aloud by screen readers */
+    .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    /* the question menu: an invisible button over the question, and a list in the screen's own style */
+    #question-menu { position: absolute; z-index: 5; opacity: 0; cursor: pointer; border: 0; padding: 0; }
+    #question-menu:focus-visible { opacity: 1; background: transparent; outline: 2px solid #fff; outline-offset: 6px; }
+    #question-list { position: absolute; z-index: 6; overflow-y: auto; box-sizing: border-box; padding: .4em 0;
+      background: #000; border: 1px solid #5a5a5a; color: #fff; outline: none;
+      font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; line-height: 1.25; }
+    #question-list[hidden] { display: none; }
+    /* Play Film and Print Zine: a heart the size of the ones on the responses, with its label underneath */
+    /* hidden until the page has worked out its spot, so it never shows in the wrong place first */
+    #toggle-film, #print-zine { visibility: hidden; position: absolute; z-index: 10; background: none; border: 0; padding: 0; cursor: pointer;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; white-space: nowrap;
+      color: #c8c8c8; font: calc(var(--s, 1) * 14px)/1.2 'Helvetica Neue', Helvetica, Arial, sans-serif; }
+    #toggle-film::before, #print-zine::before { content: '\2665'; color: #fff; font-size: calc(var(--s, 1) * 38px); line-height: 1;
+      margin-bottom: calc(var(--s, 1) * 4px); }
+    #toggle-film:hover, #print-zine:hover { color: #fff; }
+    #toggle-film:hover::before, #print-zine:hover::before { color: #cfcfcf; }
+    #print-zine { text-decoration: none; }
+    #toggle-film:focus-visible, #print-zine:focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
+    #question-list [role=option] { padding: .45em 1em .45em 1.8em; cursor: pointer; position: relative; color: #c8c8c8; }
+    #question-list [role=option]::before { content: '\2665'; position: absolute; left: .55em; }
+    #question-list [role=option][aria-selected=true] { color: #fff; }
+    #question-list [role=option].active { background: #fff; color: #000; }
+  </style>
+  <!-- every library is a file on this server: visitors' browsers contact no one else -->
+  <script src="/lib/p5.min.js"></script>
+  <script src="/lib/qrcode.js"></script>
+  <script src="/lib/matter.min.js"></script>
+  <script src="/prompt.js"></script>
+  <script src="/common.js"></script>
+  <!-- web is the live version; add ?laces or ?sticks to the address to see another version -->
+  <script>
+    const MODE = ['laces', 'sticks'].find(m => new URLSearchParams(location.search).has(m)) || 'web';
+    document.write('<script src="/' + MODE + '.js"><\/script>');
+  </script>
+</head>
+<body>
+  <p class="sr" id="question-text"></p>
+  <p class="sr" aria-live="polite" id="latest-text"></p>
+  <p class="sr"><a href="/responses">See all responses as a list</a> · <a href="/respond">Add yours</a></p>
+
+  <!-- downloads the zine for the question on screen: one sheet, two sides, ready to print and fold.
+       Side 1 is the eight panels; side 2 is this question and all its responses, so each print is unique.
+       The address is kept up to date by placeMenu() in common.js as the question changes. -->
+  <a id="print-zine" href="/zine/print" download onpointerup="this.blur()">Print Zine</a>
+
+  <!-- plays the film in the centre window (or shows the still, until there's a film file) -->
+  <!-- pointerup: a mouse click doesn't leave a focus box around it; the keyboard still shows one -->
+  <!-- FILM: hidden until the film Interfaces is finished. To bring it back, remove the comment marks around the button.
+  <button id="toggle-film" onclick="toggleFilm()" onpointerup="this.blur()">Play Film</button>
+  -->
+</body>
+</html>

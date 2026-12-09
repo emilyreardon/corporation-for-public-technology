@@ -1,0 +1,8 @@
+# kept off GitHub: test images, Mac files, and anything holding visitors' answers or the password
+.ztmp/
+.DS_Store
+*.db
+*.db-*
+.env
+*.env
+node_modules/
