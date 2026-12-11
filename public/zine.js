@@ -188,13 +188,14 @@ async function zineAction(q, action, button) {
 // Draws one line of words and hearts. Words between hearts are drawn as one string, not word
 // by word: the PDF's Helvetica isn't embedded, so a reader without Helvetica swaps in a font
 // with different widths, and word-by-word placement would leave uneven gaps.
-function drawLine(pg, line, left, base, size, ink, font) {
+function drawLine(pg, line, left, base, size, ink, font, bold) {
   let run = null;
-  const flush = () => { if (run) pg.drawText(run.text, { x: left + run.x, y: base, size, font, color: ink }); run = null; };
+  // words marked **bold** in zine-content.js are drawn in Helvetica Bold, as their own run
+  const flush = () => { if (run) pg.drawText(run.text, { x: left + run.x, y: base, size, font: run.bold && bold ? bold : font, color: ink }); run = null; };
   line.forEach(t => {
     if (t.heart) { flush(); pg.drawSvgPath(HEART_PATH, { x: left + t.x, y: base + size * 0.82, scale: size * 0.034, color: ink }); }
-    else if (run) run.text += ' ' + t.w;
-    else run = { x: t.x, text: t.w };
+    else if (run && !!run.bold === !!t.bold) run.text += ' ' + t.w;
+    else { flush(); run = { x: t.x, text: t.w, bold: t.bold }; }
   });
   flush();
 }
@@ -412,14 +413,19 @@ function drawPanel(pg, panel, font, clean, rgb, ctx) {
   const widthAt = top => (top !== undefined && top < narrowUntil) ? maxW - 2 * sealR - 8 : maxW;   // lines beside the seal stop short of it
   const wrap = (text, size, lineW = maxW) => {
     const lines = [[]];
-    let x = 0;
+    let x = 0, inBold = false;
     const wrapW = lineW;
     text.split(/\s+/).filter(Boolean).forEach(raw => {
-      const heart = raw === '\u2665', w = heart ? size * 0.85 : font.widthOfTextAtSize(clean(raw), size);
+      // **bold**: the stars come off, and the words between them are measured in the bold font
+      if (raw.startsWith('**')) { inBold = true; raw = raw.slice(2); }
+      const bold = inBold && !!ctx.bold;
+      if (raw.endsWith('**')) { inBold = false; raw = raw.slice(0, -2); }
+      if (!raw) return;
+      const heart = raw === '\u2665', w = heart ? size * 0.85 : (bold ? ctx.bold : font).widthOfTextAtSize(clean(raw), size);
       const gap = x > 0 ? font.widthOfTextAtSize(' ', size) : 0;
       if (x + gap + w > wrapW && x > 0) { lines.push([]); x = 0; }
       const lx = x + (x > 0 ? font.widthOfTextAtSize(' ', size) : 0);
-      lines[lines.length - 1].push({ heart, w: heart ? '' : clean(raw), x: lx, width: w });
+      lines[lines.length - 1].push({ heart, bold, w: heart ? '' : clean(raw), x: lx, width: w });
       x = lx + w;
     });
     return lines;
@@ -492,7 +498,7 @@ function drawPanel(pg, panel, font, clean, rgb, ctx) {
         // a little extra width, so the bar still covers the words if a reader's device swaps in a wider font
         pg.drawRectangle({ x: m - 3, y: base - s.size * 0.28, width: barW, height: lh, color: rgb(0, 0, 0) });
       }
-      drawLine(pg, line, m, base, s.size, ink, font);
+      drawLine(pg, line, m, base, s.size, ink, font, ctx.bold);
       if (s.bar && i === lines.length - 1)
         pullLine(pg, font, line.map(t => t.w).join(' '), m, base, s.size, b.style === 'title' ? PULL.title : PULL.heading, rgb);
     });
@@ -560,7 +566,8 @@ async function makeZine(q, button) {
       // for {series}: "Issue 2 of 5", the question's place among the questions in prompt.js (hidden ones don't count)
       series: 'Issue ' + (Math.max(0, QUESTIONS.findIndex(x => x.id === q.id)) + 1) + ' of ' + QUESTIONS.length,
       qrUrl: ZINE_CONTENT.site + '/respond?q=' + encodeURIComponent(q.id),
-      qr: qrGridFor(await loadQrLib(), ZINE_CONTENT.site + '/respond?q=' + encodeURIComponent(q.id))
+      qr: qrGridFor(await loadQrLib(), ZINE_CONTENT.site + '/respond?q=' + encodeURIComponent(q.id)),
+      bold: await doc.embedFont(StandardFonts.HelveticaBold)   // for words marked **bold** in zine-content.js
     };
     // side 1: each panel drawn upright on its own page (these are also the phone-reading pages)
     const panelPages = ZINE_CONTENT.panels.map(panel => {

@@ -51,6 +51,15 @@
   .bottom { margin-top: auto !important; }
   .qr { display: block; margin: 0 0 calc(8 * 100cqw / 198); }
   .qr-link { display: block; width: max-content; }
+  /* the Corporation's seal (zine.js's drawStamp), drawn as an SVG in the print's own points */
+  .seal { display: block; overflow: visible; }
+  .qr-row { display: flex; align-items: center; }   /* the cover: the code, and the seal centred in the room beside it */
+  .qr-row .qr { margin-bottom: 0; }
+  .qr-row .seal-slot { flex: 1; display: flex; justify-content: center; transform: translateY(calc(-4 * 100cqw / 198)); }
+  .corner-seal { position: absolute; }   /* the back cover: the seal in the top corner */
+  /* page 2: rows of 1s and 0s spelling a message, with an opening for a word (zine.js's drawBinaryGap) */
+  .binary { flex: 1 1 0; min-height: 0; margin: calc(8 * 100cqw / 198) 0 calc(4 * 100cqw / 198); }
+  .binary svg { display: block; width: 100%; overflow: visible; }
   /* the back: everyone's responses */
   /* the back of the sheet, as printed: one landscape page (792 by 612 points). On a phone held
      upright it's turned sideways to fill the screen, like turning the sheet over; held sideways,
@@ -145,16 +154,94 @@
     return svg;
   };
 
+  const U = n => `calc(${n} * 100cqw / 198)`;   // n points of the print, on this screen
+  const SVG = 'http://www.w3.org/2000/svg';
+  const svgEl = (tag, attrs) => { const e = document.createElementNS(SVG, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
+  const cleanQ = q.text.replace(/\*/g, '').trim();
+
+  // the seal, as in zine.js's drawStamp: the same random numbers, so the same turn and dashes as
+  // the print. The PDF counts angles anticlockwise with y going up; the SVG has y going down,
+  // so each angle and turn is flipped.
+  const sealSvg = (r, rnd) => {
+    const turn = -8 + wiggle(rnd, 6), gaps = [];
+    for (let k = 0; k < 3; k++) gaps.push(20 + rnd() * 60, 1 + rnd() * 3);
+    const box = r * 1.1, svg = svgEl('svg', { viewBox: `${-box} ${-box} ${2 * box} ${2 * box}`, class: 'seal', role: 'img',
+      'aria-label': 'Seal: Corporation for Public Technology, established 2026, for you' });
+    svg.style.width = svg.style.height = U(2 * box);
+    svg.append(svgEl('circle', { r, fill: 'none', stroke: '#000', 'stroke-width': Math.max(1, r * 0.045), 'stroke-dasharray': gaps.join(' ') }));
+    svg.append(svgEl('circle', { r: r * 0.68, fill: 'none', stroke: '#000', 'stroke-width': Math.max(0.5, r * 0.016) }));
+    const chars = [...'CORPORATION FOR PUBLIC TECHNOLOGY ♥ EST. 2026 ♥ '], n = chars.length, size = r * 0.16, rr = r * 0.82;
+    chars.forEach((ch, i) => {
+      const deg = 90 + turn - i * 360 / n, a = deg * Math.PI / 180, x = rr * Math.cos(a), y = -rr * Math.sin(a), rot = -(deg - 90);
+      if (ch === '♥') {
+        const g = svgEl('path', { d: HEART_PATH, transform: `translate(${x} ${y}) rotate(${rot}) scale(${size * 0.034}) translate(-12 -12)` });
+        svg.append(g);
+      } else if (ch !== ' ') {
+        const tx = svgEl('text', { 'font-size': size, 'text-anchor': 'middle', dy: '.35em', transform: `translate(${x} ${y}) rotate(${rot})` });
+        tx.textContent = ch; svg.append(tx);
+      }
+    });
+    const mid = svgEl('text', { 'font-size': r * 0.22, 'text-anchor': 'middle', dy: '.35em', transform: `rotate(${-turn})` });
+    mid.textContent = 'FOR YOU'; svg.append(mid);
+    return svg;
+  };
+
+  // page 2's binary, as in zine.js's drawBinaryGap, drawn once the page is laid out and the
+  // room between the words and the bottom of the panel is known (h, in points)
+  const binarySvg = (h, message, word) => {
+    const width = 198 - 2 * ZINE.margin, size = 7, step = size * 0.82, lead = 11;
+    let bits = '';
+    for (const ch of message) bits += ch.charCodeAt(0).toString(2).padStart(8, '0');
+    let rows = Math.floor(h / lead);
+    if (rows % 2 === 0) rows--;
+    const svg = svgEl('svg', { viewBox: `0 0 ${width} ${Math.max(1, rows) * lead}`, 'aria-hidden': 'true' });
+    if (rows < 3) return svg;
+    const mid = (rows - 1) / 2, cx = width / 2, wordSize = 8.5;
+    const measure = document.createElement('canvas').getContext('2d');
+    measure.font = `${wordSize}px Helvetica, Arial, sans-serif`;
+    const widest = measure.measureText(word).width / 2 + 10;
+    let k = 0;
+    for (let r = 0; r < rows; r++) {
+      const half = Math.max(0, widest * (1 - Math.abs(r - mid) / (mid + 0.8))), xs = [];
+      let row = '';
+      for (let x = 0; x <= width - step; x += step) {
+        if (Math.abs(x + step / 2 - cx) < half) continue;   // the opening
+        xs.push(x.toFixed(2)); row += bits[k++ % bits.length];
+      }
+      const tx = svgEl('text', { x: xs.join(' '), y: lead * (r + 1) - 3, 'font-size': size, 'font-family': 'Courier, "Courier New", monospace' });
+      tx.textContent = row; svg.append(tx);
+    }
+    const w = svgEl('text', { x: cx, y: lead * (mid + 1) - 3, 'font-size': wordSize, 'text-anchor': 'middle' });
+    w.textContent = word; svg.append(w);
+    return svg;
+  };
+  const afterLayout = [];   // the binary and the seal's wrap need the page laid out first
+
   // panels 1 to 8, from the same blocks the printed zine uses
   ZINE_CONTENT.panels.forEach(panel => {
     const inner = page();
-    let bottom = false;
+    const firstText = panel.blocks && panel.blocks[0] ? panel.blocks[0].text : '';
+    const rnd = seededRandom(date + '|' + cleanQ + '|' + firstText);   // the print's seed, so the seals match
+    let bottom = false, binary = null;
+    const addBinary = () => {
+      if (!panel.binary || binary) return;
+      binary = el('div', 'binary'); inner.append(binary);
+      afterLayout.push(() => {
+        const pt = inner.getBoundingClientRect().width / 198;
+        binary.append(binarySvg(binary.getBoundingClientRect().height / pt, panel.binary.message, panel.binary.word));
+      });
+    };
     (panel.blocks || []).forEach(b => {
       let node;
+      if (b.at === 'bottom') addBinary();   // the binary fills the room above the blocks pinned to the bottom
       if (b.style === 'space') { node = el('div', 'gap'); node.style.height = `calc(${b.size || 10} * 100cqw / 198)`; }
       else if (b.style === 'qr') {   // the code is also a link: on a phone you can't scan your own screen
         if (!grid) return;
         node = el('a', 'qr-link'); node.href = '/respond?q=' + encodeURIComponent(q.id); node.append(qrSvg(b.size || 90));
+        if (b.stamp) {   // the seal beside the code
+          const row = el('div', 'qr-row'), slot = el('div', 'seal-slot');
+          slot.append(sealSvg(b.stamp, rnd)); row.append(node, slot); row.style.marginBottom = U(8); node = row;
+        }
       }
       else if (b.style === 'hearts') node = el('div', 'b hearts', '♥'.repeat(20));
       else {
@@ -167,11 +254,27 @@
           // the cover title's pulled letters are in its last line, as in the print
           node.append(barText(text, P.count, P.length, size, b.style === 'title' ? text.split(' ').pop() : null));
         }
-        else node.textContent = text;
+        else text.split(/\*\*/).forEach((part, i) => node.append(i % 2 ? el('strong', '', part) : document.createTextNode(part)));   // **bold**, as in the print
       }
       if (b.at === 'bottom' && !bottom) { node.classList.add('bottom'); bottom = true; }
       inner.append(node);
     });
+    addBinary();
+    if (panel.stamp) {
+      // the seal in the top corner, centred where the print puts it; the blocks that start beside
+      // it are narrowed by the seal's width (zine.js's widthAt), one after another, as in the print
+      const r = panel.stamp, m = ZINE.margin, s = sealSvg(r, rnd);
+      s.classList.add('corner-seal'); s.style.top = s.style.right = U(m - 1 - r * 0.1);
+      const blocks = [...inner.children];
+      inner.parentNode.append(s);
+      afterLayout.push(() => {
+        const box = inner.getBoundingClientRect(), pt = box.width / 198;
+        blocks.forEach(n => {
+          if (n.classList.contains('bottom') || n.classList.contains('binary')) return;
+          if ((n.getBoundingClientRect().top - box.top) / pt < m + 2 * r + 4) n.style.marginRight = U(2 * r + 8);
+        });
+      });
+    }
   });
 
   // the cover's question shrinks (9.5 down to 6 points) until the cover fits, as in the print
@@ -181,6 +284,8 @@
     for (let size = 9.5; size >= 6 && inner.scrollHeight > inner.clientHeight + 1; size -= 0.5) ed.style.setProperty('--s', size);
     inner.classList.remove('measuring');
   });
+  const layOut = () => afterLayout.forEach(f => f());
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(layOut); else layOut();
 
   // the back of the sheet: everyone's responses to this question, newest first, as one wall
   // of text, with the question and today's date on black bars, as on the printed zine

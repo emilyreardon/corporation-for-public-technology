@@ -19,6 +19,7 @@
 //  In any text, {date} becomes the day the zine is made, e.g. "December 8, 2026",
 //  {question} becomes this copy's question, and {series} its issue in the series, e.g. "Issue 1 of 5"
 //  (from the order of the questions in prompt.js).
+//  Put **two stars** around words to set them in bold, e.g. '♥ **School:** Boston'.
 //  Add  at: 'bottom'  to a block to pin it (and the blocks after it) to the bottom of the panel.
 //  A ♥ on its own, separated by spaces, is drawn as a heart.
 //  Panels are listed in reading order: 1 is the front cover, 8 is the back cover.
@@ -78,11 +79,11 @@ const ZINE_CONTENT = {
       { style: 'heading', text: 'WE’VE DONE THIS BEFORE' },
       { style: 'space', size: 6 },
       { style: 'small', text: 'Public systems began as local experiments:' },
-      { style: 'small', text: '♥ School: Boston (1635), then every Massachusetts town (1647).' },
-      { style: 'small', text: '♥ Library: Peterborough, NH (1833), then towns statewide (1849).' },
-      { style: 'small', text: '♥ Community college: Joliet, near Chicago (1901), then a national plan (1947).' },
-      { style: 'small', text: '♥ Internet: a public research network (1969) and science backbone (1986), handed to companies in 1995.' },
-      { style: 'small', text: '♥ Free breakfast: the Black Panthers (1969), then federal and permanent (1975).' },
+      { style: 'small', text: '♥ **School:** Boston (1635), then every Massachusetts town (1647).' },
+      { style: 'small', text: '♥ **Library:** Peterborough, NH (1833), then towns statewide (1849).' },
+      { style: 'small', text: '♥ **Community college:** Joliet, near Chicago (1901), then a national plan (1947).' },
+      { style: 'small', text: '♥ **Free breakfast:** the Black Panthers (1969), then federal and permanent (1975).' },
+      { style: 'small', text: '♥ **Internet:** a public research network (1969) and science backbone (1986), handed to companies in 1995.' },
       { style: 'small', text: 'They were never fully public: many libraries were segregated, federal schools took Indigenous children from their nations, and public TV was white-led while Black and Latino makers built their own. As Louis Massiah warns, a community “must not relinquish control over its destiny.” Public tech must be governed by the people it’s for.' },
       { style: 'small', text: 'The Corporation for Public Broadcasting lost its funding in 2025. But its 1967 law still stands, so Congress could fund it, or a public tech corporation like it, without starting over.' }
     ] },
