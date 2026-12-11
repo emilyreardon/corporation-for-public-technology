@@ -27,11 +27,13 @@ const ZINE = {
   panelText: ['Your panel: ', 'Add your idea here. Then copy the whole zine and pass it on.'],
   // side 1's type styles: size in points, line spacing, and whether the words sit on black bars
   margin: 14,
+  doodles: false,                 // the passed-note look on panels 2 to 8: marker boxes and hearts (false: plain black bars)
   styles: {
     title:   { size: 16, leading: 1.25, bar: true },
     heading: { size: 11, leading: 1.3, bar: true },
     body:    { size: 9.5, leading: 1.35 },
     small:   { size: 7.5, leading: 1.4 },
+    spans:   { size: 6.5, leading: 1.4 },   // the scaled-up chart on page 4
     subtitle:{ size: 7, leading: 1.3 },   // one line under the title, so a little smaller than body
     tiny:    { size: 6.5, leading: 1.35 },
     edition: { size: 9.5, leading: 1.35 },   // the cover's question: this issue's title
@@ -270,16 +272,152 @@ function pullLine(pg, font, text, left, base, size, opts, rgb) {
   });
 }
 
+
+// ---------------------------------------------------------------------
+//  THE PASSED-NOTE LOOK: headings in a hand-drawn marker box, a heart doodled in the corner,
+//  and a string of hearts in the panel's empty space. All black ink, so it photocopies.
+//  The wobbles come from a seeded random number: the same copy always draws the same way,
+//  and a copy made on another day, or of another question, draws a little differently.
+// ---------------------------------------------------------------------
+function seededRandom(text) {
+  let h = 2166136261;
+  for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return () => { h += 0x6D2B79F5; let t = h; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+const wiggle = (rnd, amount) => (rnd() - 0.5) * 2 * amount;
+// a loose rectangle, its corners overshooting a little, like a quick marker line (SVG coordinates: y goes down)
+function markerBoxPath(rnd, x0, y0, w, h) {
+  const j = 1.4, o = 2.2;
+  const p = [[x0 - o + wiggle(rnd, 1), y0 + wiggle(rnd, j)], [x0 + w + wiggle(rnd, j), y0 + wiggle(rnd, j)],
+             [x0 + w + wiggle(rnd, j), y0 + h + wiggle(rnd, j)], [x0 + wiggle(rnd, j), y0 + h + wiggle(rnd, j)], [x0 + wiggle(rnd, j), y0 - o]];
+  let d = 'M' + p[0][0].toFixed(2) + ' ' + p[0][1].toFixed(2);
+  for (let i = 1; i < p.length; i++) {
+    const mx = (p[i - 1][0] + p[i][0]) / 2 + wiggle(rnd, j), my = (p[i - 1][1] + p[i][1]) / 2 + wiggle(rnd, j);
+    d += ' Q' + mx.toFixed(2) + ' ' + my.toFixed(2) + ' ' + p[i][0].toFixed(2) + ' ' + p[i][1].toFixed(2);
+  }
+  return d;
+}
+// one heart, outlined or filled, centered on (cx, cy) in the panel's own coordinates
+function doodleHeart(pg, rgb, cx, cy, size, filled, turn) {
+  const scale = size / 20;   // HEART_PATH is about 20 units wide
+  const opts = { x: cx - 12 * scale, y: cy + 12 * scale, scale, rotate: PDFLib.degrees(turn || 0) };
+  if (filled) opts.color = rgb(0, 0, 0); else { opts.borderColor = rgb(0, 0, 0); opts.borderWidth = 1 / scale; }
+  pg.drawSvgPath(HEART_PATH, opts);
+}
+// a string of hearts across the panel, hanging from a wavy line, like bunting
+function heartString(pg, rgb, rnd, left, width, y) {
+  const n = Math.max(4, Math.round(width / 24)), step = width / n, sag = 5 + rnd() * 3;
+  let d = 'M0 0';
+  for (let k = 0; k < n; k++) {
+    const x1 = (k + 0.5) * step, x2 = (k + 1) * step;
+    d += ' Q' + x1.toFixed(2) + ' ' + (sag + wiggle(rnd, 1.5)).toFixed(2) + ' ' + x2.toFixed(2) + ' ' + wiggle(rnd, 1).toFixed(2);
+  }
+  pg.drawSvgPath(d, { x: left, y, borderColor: rgb(0, 0, 0), borderWidth: 0.6 });
+  for (let k = 0; k < n; k++)
+    doodleHeart(pg, rgb, left + (k + 0.5) * step + wiggle(rnd, 1.5), y - sag / 2 - 5 + wiggle(rnd, 1.5), 6.5 + rnd() * 2.5, k % 2 === 1, wiggle(rnd, 16));
+}
+
+
+// The Corporation's seal: two rings, its name around the edge, "FOR YOU" in the middle,
+// inked a little unevenly (a broken ring, a slight turn), different on every copy
+function drawStamp(pg, font, rgb, rnd, cx, cy, r) {
+  const ink = rgb(0, 0, 0), turn = -8 + wiggle(rnd, 6);
+  const gaps = [];
+  for (let k = 0; k < 3; k++) gaps.push(20 + rnd() * 60, 1 + rnd() * 3);
+  pg.drawCircle({ x: cx, y: cy, size: r, borderColor: ink, borderWidth: Math.max(1, r * 0.045), borderDashArray: gaps });
+  pg.drawCircle({ x: cx, y: cy, size: r * 0.68, borderColor: ink, borderWidth: Math.max(0.5, r * 0.016) });
+  const words = 'CORPORATION FOR PUBLIC TECHNOLOGY ♥ EST. 2026 ♥ ', size = r * 0.16, rr = r * 0.82;
+  // letters spaced evenly around the ring, each turned to face outward
+  const chars = [...words], n = chars.length;
+  chars.forEach((ch, i) => {
+    const a = (90 + turn - i * 360 / n) * Math.PI / 180, x = cx + rr * Math.cos(a), y = cy + rr * Math.sin(a);
+    const rot = (90 + turn - i * 360 / n) - 90;
+    if (ch === '♥') {
+      pg.drawSvgPath(HEART_PATH, { x: x - size * 0.4, y: y + size * 0.4, scale: size * 0.034, color: ink, rotate: PDFLib.degrees(rot) });
+    } else if (ch !== ' ') {
+      const w = font.widthOfTextAtSize(ch, size), c = Math.cos(rot * Math.PI / 180), s = Math.sin(rot * Math.PI / 180);
+      pg.drawText(ch, { x: x - (w / 2) * c + (size * 0.35) * s, y: y - (w / 2) * s - (size * 0.35) * c, size, font, color: ink, rotate: PDFLib.degrees(rot) });
+    }
+  });
+  const mid = 'FOR YOU', ms = r * 0.22, mw = font.widthOfTextAtSize(mid, ms), c = Math.cos(turn * Math.PI / 180), s = Math.sin(turn * Math.PI / 180);
+  pg.drawText(mid, { x: cx - (mw / 2) * c + (ms * 0.35) * s, y: cy - (mw / 2) * s - (ms * 0.35) * c, size: ms, font, color: ink, rotate: PDFLib.degrees(turn) });
+}
+// a timeline: dots in order along a line, each year under its dot and a word or two over it
+function drawTimeline(pg, font, rgb, left, width, base, events, size) {
+  const ink = rgb(0, 0, 0), step = width / (events.length - 1);
+  pg.drawLine({ start: { x: left, y: base }, end: { x: left + width, y: base }, thickness: 0.8, color: ink });
+  events.forEach(([year, label], i) => {
+    const x = left + i * step;
+    pg.drawCircle({ x, y: base, size: 2.2, color: ink });
+    const yw = font.widthOfTextAtSize(String(year), size);
+    pg.drawText(String(year), { x: Math.min(Math.max(x - yw / 2, left - 2), left + width - yw + 2), y: base - size - 3, size, font, color: ink });
+    const lw = font.widthOfTextAtSize(label, size * 0.85);
+    pg.drawText(label, { x: Math.min(Math.max(x - lw / 2, left - 2), left + width - lw + 2), y: base + (i % 2 ? 11.5 : 4.5), size: size * 0.85, font, color: ink });   // labels in two staggered rows, so neighbors don't collide
+  });
+}
+
+
+// "The binary is always false": rows of 1s and 0s fill the empty space, opening in the middle
+// around a word. The bits spell out a message in computer code (8 bits a letter), for anyone who decodes it.
+function drawBinaryGap(pg, rgb, left, width, topY, bottomY, message, word, wordFont) {
+  const mono = pg.doc.embedStandardFont(PDFLib.StandardFonts.Courier), size = 7, step = size * 0.82, lead = 11;
+  let bits = '';
+  for (const ch of message) bits += ch.charCodeAt(0).toString(2).padStart(8, '0');
+  let rows = Math.floor((topY - bottomY) / lead);
+  if (rows % 2 === 0) rows--;   // an odd number of rows, so the word sits on the middle one
+  if (rows < 3) return;
+  const mid = (rows - 1) / 2, cx = left + width / 2, wordSize = 8.5;
+  const wordW = wordFont.widthOfTextAtSize(word, wordSize), widest = wordW / 2 + 10;
+  let k = 0;
+  for (let r = 0; r < rows; r++) {
+    const y = topY - lead * (r + 1) + 3, half = Math.max(0, widest * (1 - Math.abs(r - mid) / (mid + 0.8)));
+    for (let x = left; x <= left + width - step; x += step) {
+      if (Math.abs(x + step / 2 - cx) < half) continue;   // the opening
+      pg.drawText(bits[k++ % bits.length], { x, y, size, font: mono, color: rgb(0, 0, 0) });
+    }
+  }
+  pg.drawText(word, { x: cx - wordW / 2, y: topY - lead * (mid + 1) + 3, size: wordSize, font: wordFont, color: rgb(0, 0, 0) });
+}
+
+
+// "Local experiment, then scaled up": one row per public system, a dot for its first local
+// experiment and a dot for when it spread, joined by a line, all on one shared run of years
+function drawSpans(pg, font, rgb, left, width, topY, rows, size, from, to) {
+  const ink = rgb(0, 0, 0), labelW = 50, yearsW = 40, x0 = left + labelW, x1 = left + width - yearsW;
+  const at = y => x0 + (y - from) / (to - from) * (x1 - x0), lead = size * 1.9;
+  rows.forEach(([label, first, wider], i) => {
+    const y = topY - (i + 1) * lead;
+    pg.drawText(label, { x: left, y, size, font, color: ink });
+    pg.drawLine({ start: { x: x0, y: y + size * 0.35 }, end: { x: x1, y: y + size * 0.35 }, thickness: 0.3, color: rgb(0.6, 0.6, 0.6) });
+    pg.drawLine({ start: { x: at(first), y: y + size * 0.35 }, end: { x: at(wider), y: y + size * 0.35 }, thickness: 1.4, color: ink });
+    pg.drawCircle({ x: at(first), y: y + size * 0.35, size: 1.7, borderColor: ink, borderWidth: 0.8, color: rgb(1, 1, 1) });   // the local experiment: open
+    pg.drawCircle({ x: at(wider), y: y + size * 0.35, size: 1.9, color: ink });                                               // scaled up: filled
+    const yrs = first + '–' + wider;
+    pg.drawText(yrs, { x: left + width - font.widthOfTextAtSize(yrs, size), y, size, font, color: ink });
+  });
+  const yAxis = topY - rows.length * lead - size * 1.4;
+  [from, 1800, 1900, to].forEach(v => {
+    const t = String(v), w = font.widthOfTextAtSize(t, size * 0.8);
+    pg.drawText(t, { x: Math.min(Math.max(at(v) - w / 2, x0 - 2), x1 - w + 2), y: yAxis, size: size * 0.8, font, color: rgb(0.35, 0.35, 0.35) });
+  });
+}
+
 function drawPanel(pg, panel, font, clean, rgb, ctx) {
+  const rnd = seededRandom((ctx.date || '') + '|' + (ctx.question || '') + '|' + (panel.blocks && panel.blocks[0] ? panel.blocks[0].text : ''));
+  const doodles = ZINE.doodles && !(panel.blocks || []).some(b => b.style === 'title');   // the cover keeps its black masthead
+  let headRight = null;
   const { width: pw, height: ph } = pg.getSize(), m = ZINE.margin, maxW = pw - 2 * m;
   pg.drawRectangle({ x: 0, y: 0, width: pw, height: ph, color: rgb(1, 1, 1) });
-  const wrap = (text, size) => {
+  const sealR = panel.stamp || 0, narrowUntil = sealR ? m + 2 * sealR + 4 : 0;
+  const widthAt = top => (top !== undefined && top < narrowUntil) ? maxW - 2 * sealR - 8 : maxW;   // lines beside the seal stop short of it
+  const wrap = (text, size, lineW = maxW) => {
     const lines = [[]];
     let x = 0;
+    const wrapW = lineW;
     text.split(/\s+/).filter(Boolean).forEach(raw => {
       const heart = raw === '\u2665', w = heart ? size * 0.85 : font.widthOfTextAtSize(clean(raw), size);
       const gap = x > 0 ? font.widthOfTextAtSize(' ', size) : 0;
-      if (x + gap + w > maxW && x > 0) { lines.push([]); x = 0; }
+      if (x + gap + w > wrapW && x > 0) { lines.push([]); x = 0; }
       const lx = x + (x > 0 ? font.widthOfTextAtSize(' ', size) : 0);
       lines[lines.length - 1].push({ heart, w: heart ? '' : clean(raw), x: lx, width: w });
       x = lx + w;
@@ -288,12 +426,14 @@ function drawPanel(pg, panel, font, clean, rgb, ctx) {
   };
   const fill = t => (t || '').replace(/\{date\}/g, ctx.date).replace(/\{question\}/g, ctx.question || '').replace(/\{series\}/g, ctx.series || '');
   const styleOf = b => { const st = ZINE.styles[b.style] || ZINE.styles.body; return b.fit ? { ...st, size: b.fit } : st; };
-  const heightOf = b => {
+  const heightOf = (b, top) => {
     const s = styleOf(b);
     if (b.style === 'space') return b.size || s.gap;
     if (b.style === 'qr') return (b.size || 90) + s.gap;
     if (b.style === 'hearts') return s.size + s.gap;
-    return wrap(fill(b.text), s.size).length * s.size * s.leading + s.size * 0.4;
+    if (b.style === 'timeline') return 36;
+    if (b.style === 'spans') return b.rows.length * s.size * 1.9 + s.size * 2.6;
+    return wrap(fill(b.text), s.size, widthAt(top)).length * s.size * s.leading + s.size * 0.4;
   };
   const drawBlock = (b, top) => {           // top: distance from the panel's top edge
     const s = styleOf(b);
@@ -312,16 +452,38 @@ function drawPanel(pg, panel, font, clean, rgb, ctx) {
           A: { Type: 'Action', S: 'URI', URI: PDFLib.PDFString.of(ctx.qrUrl) }
         })));
       }
-      return top + heightOf(b);
+      if (b.stamp) drawStamp(pg, font, rgb, rnd, x0 + size + (pw - m - x0 - size) / 2, y0 + size / 2 + 4, b.stamp);   // the seal, beside the code
+      return top + heightOf(b, top);
+    }
+    if (b.style === 'spans') {
+      drawSpans(pg, font, rgb, m, maxW, ph - top, b.rows, s.size, b.from, b.to);
+      return top + heightOf(b, top);
+    }
+    if (b.style === 'timeline') {
+      drawTimeline(pg, font, rgb, m + 6, maxW - 12, ph - top - 18, b.events, 6.5);
+      return top + heightOf(b, top);
     }
     if (b.style === 'hearts') {
       // as many hearts as fit across, evenly spaced
       const size = s.size, step = size * 1.6, count = Math.floor((maxW + step - size) / step), base = ph - top - size;
       for (let k = 0; k < count; k++) pg.drawSvgPath(HEART_PATH, { x: m + k * step, y: base + size * 0.82, scale: size * 0.034, color: rgb(0, 0, 0) });
-      return top + heightOf(b);
+      return top + heightOf(b, top);
     }
     const lh = s.size * s.leading, ink = s.bar ? rgb(1, 1, 1) : rgb(0, 0, 0);
-    const lines = wrap(fill(b.text), s.size);
+    const lines = wrap(fill(b.text), s.size, widthAt(top));
+    if (b.style === 'heading' && doodles) {
+      // the heading in black, in a hand-drawn box, the whole thing tilted a degree or so
+      lines.forEach((line, i) => {
+        const base = ph - top - (i + 1) * lh + (lh - s.size) / 2 - 2, text = line.map(t => t.w).join(' ');
+        const w = font.widthOfTextAtSize(text, s.size), turn = wiggle(rnd, 1.1);
+        pg.drawText(text, { x: m + 4, y: base, size: s.size, font, color: rgb(0, 0, 0), rotate: PDFLib.degrees(turn) });
+        const boxTop = -(s.size * 1.05 + 3), boxH = s.size * 1.45 + 5;
+        pg.drawSvgPath(markerBoxPath(rnd, -5, boxTop, w + 10, boxH), { x: m + 4, y: base, rotate: PDFLib.degrees(turn), borderColor: rgb(0, 0, 0), borderWidth: 1.3 });
+        pg.drawSvgPath(markerBoxPath(rnd, -4, boxTop + 1.5, w + 8, boxH - 2), { x: m + 4, y: base, rotate: PDFLib.degrees(turn), borderColor: rgb(0, 0, 0), borderWidth: 0.5 });
+        headRight = m + 4 + w + 8;
+      });
+      return top + heightOf(b) + 3;   // just enough room for the box's lower edge
+    }
     lines.forEach((line, i) => {
       const base = ph - top - (i + 1) * lh + (lh - s.size) / 2;
       if (s.bar && line.length) {
@@ -334,7 +496,7 @@ function drawPanel(pg, panel, font, clean, rgb, ctx) {
       if (s.bar && i === lines.length - 1)
         pullLine(pg, font, line.map(t => t.w).join(' '), m, base, s.size, b.style === 'title' ? PULL.title : PULL.heading, rgb);
     });
-    return top + heightOf(b);
+    return top + heightOf(b, top);
   };
   const blocks = panel.blocks || [];
   const split = blocks.findIndex(b => b.at === 'bottom');
@@ -351,6 +513,20 @@ function drawPanel(pg, panel, font, clean, rgb, ctx) {
   let top = m;
   topBlocks.forEach(b => { top = drawBlock(b, top); });
   let btop = ph - m - bottomBlocks.reduce((h, b) => h + heightOf(b), 0);
+  if (panel.binary) drawBinaryGap(pg, rgb, m, maxW, ph - top - 8, ph - btop + 4, panel.binary.message, panel.binary.word, font);   // fills the space under the words
+  if (panel.stamp) drawStamp(pg, font, rgb, rnd, pw - m - panel.stamp + 1, ph - m - panel.stamp + 1, panel.stamp);   // the seal, top right; the words beside it stop short (widthAt)   // a small seal in the top corner
+  if (doodles) {
+    // a heart doodled in the top corner, if the heading leaves room for it
+    if (headRight !== null && pw - m - headRight > 22) {
+      doodleHeart(pg, rgb, pw - m - 9, ph - m - 7, 13, false, 8 + rnd() * 10);
+      doodleHeart(pg, rgb, pw - m - 19, ph - m - 18, 6, true, -10 - rnd() * 10);
+    }
+    // strings of hearts in the empty space between the words and the bottom of the panel
+    const room = btop - top - 10;
+    const rows = room >= 100 ? 3 : room >= 60 ? 2 : room >= 22 ? 1 : 0;   // as many strings as fill the space without crowding
+    for (let r = 0; r < rows; r++)
+      heartString(pg, rgb, rnd, m, maxW, ph - (top + 10 + room * (r + 0.5) / rows) + 6);
+  }
   bottomBlocks.forEach(b => { btop = drawBlock(b, btop); });
 }
 

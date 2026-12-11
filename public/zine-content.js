@@ -44,13 +44,14 @@ const ZINE_CONTENT = {
       { style: 'tiny', text: '{series}' },
       { style: 'edition', text: '{question}' },
       { style: 'tiny', text: 'This copy was made for you, with our collective voices on the back. No two copies are the same. First published November 2026.' },
-      { style: 'qr', size: 64, at: 'bottom' },   // about 0.9 inch printed: still scans easily
+      { style: 'qr', size: 52, at: 'bottom', stamp: 30 },   // stamp: the Corporation's seal beside the code (its radius)
+        // about 0.7 inch printed: small, and still scans easily
       { style: 'small', text: 'Scan or tap the code to answer this zine’s question. Your answer joins the back of the next copy.' },
       { style: 'space', size: 4 },
       { style: 'small', text: '♥ Print it, copy it, send it, pass it on' }
     ] },
     // 2 — not inevitable (paper: intro)
-    { blocks: [
+    { binary: { message: 'WE CAN ALWAYS ALREADY MAKE FUTURES THAT LOVE US ', word: 'in between' }, blocks: [
       { style: 'heading', text: 'NOT INEVITABLE' },
       { style: 'space', size: 6 },
       { style: 'body', text: 'A few for-profit companies now shape how we talk, work, learn, and take part in civic life, on terms built for extraction and control. The costs fall hardest on Black, Indigenous, immigrant, and poor communities.' },
@@ -76,11 +77,14 @@ const ZINE_CONTENT = {
     { blocks: [
       { style: 'heading', text: 'WE’VE DONE THIS BEFORE' },
       { style: 'space', size: 6 },
-      { style: 'body', text: 'Libraries, public schools, and public radio began as local experiments. So did free school breakfast, after the Black Panthers fed thousands of children each morning. People fought for funding to make them last.' },
-      { style: 'space', size: 4 },
-      { style: 'body', text: 'In 1967, Congress created the Corporation for Public Broadcasting. It lost its funding and shut down, but the law still stands.' },
-      { style: 'space', size: 4 },
-      { style: 'body', text: 'Not all of it was for everyone. As Louis Massiah reminds us, a community “must not relinquish control over its destiny.” Public tech must be governed by the people it’s for.' },
+      { style: 'small', text: 'Public systems began as local experiments:' },
+      { style: 'small', text: '♥ School: Boston (1635), then every Massachusetts town (1647).' },
+      { style: 'small', text: '♥ Library: Peterborough, NH (1833), then towns statewide (1849).' },
+      { style: 'small', text: '♥ Community college: Joliet, near Chicago (1901), then a national plan (1947).' },
+      { style: 'small', text: '♥ Internet: a public research network (1969) and science backbone (1986), handed to companies in 1995.' },
+      { style: 'small', text: '♥ Free breakfast: the Black Panthers (1969), then federal and permanent (1975).' },
+      { style: 'small', text: 'They were never fully public: many libraries were segregated, federal schools took Indigenous children from their nations, and public TV was white-led while Black and Latino makers built their own. As Louis Massiah warns, a community “must not relinquish control over its destiny.” Public tech must be governed by the people it’s for.' },
+      { style: 'small', text: 'The Corporation for Public Broadcasting lost its funding in 2025. But its 1967 law still stands, so Congress could fund it, or a public tech corporation like it, without starting over.' }
     ] },
     // 5 — my breakup: findings
     { blocks: [
@@ -88,9 +92,9 @@ const ZINE_CONTENT = {
       { style: 'space', size: 6 },
       { style: 'body', text: 'Hi, I’m Emily. After 20+ years of Gmail, I’m breaking up with Google. Here’s what I’ve found.' },
       { style: 'space', size: 4 },
-      { style: 'body', text: 'The easiest wins were already public: Libby, Kanopy, Firefox, DuckDuckGo. Libraries were already doing this work.' },
+      { style: 'body', text: 'I ask three things of every alternative: Who owns it? How stable is it? Does it work with the tools my friends and coworkers still use?' },
       { style: 'space', size: 4 },
-      { style: 'body', text: 'Email was the hardest and most important. My Gmail logged me into everything, so I started there: I downloaded my data, bought my own .org address, and moved my email.' },
+      { style: 'body', text: 'The easiest wins were already public: libraries lend books, films and music online, free. Email was the hardest and most important, because it logged me into everything. So I started there, bite by bite.' },
       { style: 'space', size: 4 },
       { style: 'body', text: 'It’s a process, not a clean break. Breaking up out loud is how we learn from each other.' },
     ] },
@@ -98,9 +102,9 @@ const ZINE_CONTENT = {
     { blocks: [
       { style: 'heading', text: 'WHO CONTROLS IT?' },
       { style: 'space', size: 6 },
-      { style: 'body', text: 'For now, I use Proton. It keeps my mail private, but it’s still a company. Privacy is about who can see my data. Sovereignty is about who sets the rules, and whether I can leave with what’s mine.' },
+      { style: 'body', text: 'With my new address, emily@emilyreardon.org, I plan to move to Disroot: a volunteer collective in Amsterdam offering free email, cloud storage, calendar and shared docs, with no ads or tracking. It’s closed to new members while it upgrades for more users. In the meantime, I use Proton to get my email at my new address.' },
       { style: 'space', size: 4 },
-      { style: 'body', text: 'Volunteer collectives like Disroot and Riseup come closer, because members decide together. But they’re small, and often closed to new members.' },
+      { style: 'body', text: 'Proton keeps my mail private, but it’s still a company. Privacy is about who can see my data. Sovereignty is about who sets the rules, and whether I can leave with what’s mine. Disroot comes closer: its members decide together.' },
       { style: 'space', size: 4 },
       { style: 'body', text: 'Public tech could go further, accountable to everyone it touches. Until then, name your compromises. Honest beats perfect.' },
     ] },
@@ -108,9 +112,9 @@ const ZINE_CONTENT = {
     { blocks: [
       { style: 'heading', text: 'START THIS WEEK' },
       { style: 'space', size: 6 },
-      { style: 'small', text: '♥ 5 minutes: Make Firefox your default browser and DuckDuckGo your search engine. Turn off personalization.' },
+      { style: 'small', text: '♥ 5 minutes: Make Firefox your default browser and noai.duckduckgo.com your search engine, for search without AI. Turn off personalization.' },
       { style: 'space', size: 4 },
-      { style: 'small', text: '♥ 10 minutes: Get a library card, then download Libby for books, and Kanopy, hoopla, or Freegal for films and music. They’re free, and each use supports your library.' },
+      { style: 'small', text: '♥ 10 minutes: Get a library card, then download Libby for books, Kanopy for films, and hoopla for a mix of movies, TV, music, audiobooks and comics. They’re free, and each use supports your library.' },
       { style: 'space', size: 4 },
       { style: 'small', text: '♥ An hour: Download your Google data with Google Takeout and see what’s there.' },
       { style: 'space', size: 4 },
@@ -121,7 +125,7 @@ const ZINE_CONTENT = {
       { style: 'small', text: 'Each step still takes time, money, and skill. Public tech would make the good choice the easy one, for everyone.' },
     ] },
     // 8 — back cover: pass it on, the proposal, credits
-    { blocks: [
+    { stamp: 24, blocks: [
       { style: 'heading', text: 'PASS IT ON' },
       { style: 'space', size: 6 },
       { style: 'small', text: 'This zine is a tiny first draft of a plan for public tech. Make it yours:' },
