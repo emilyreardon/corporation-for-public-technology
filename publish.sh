@@ -33,10 +33,12 @@ ssh "$SERVER" "cp -a '$APP/public' '$APP/public-saved-$STAMP'" || { echo "   Cou
 echo "   saved as $APP/public-saved-$STAMP"
 
 echo "3/5  Copying public/ to the server..."
-until rsync -avz --partial --exclude .DS_Store ./public/ "$SERVER":"$APP/public/"; do
+until rsync -rltvz --partial --chmod=Du=rwx,Dgo=rx,Fu=rw,Fgo=r --exclude .DS_Store ./public/ "$SERVER":"$APP/public/"; do
   echo "Connection dropped, retrying in 5 seconds..."; sleep 5
 done
-ssh "$SERVER" "chown -R \$(stat -c %U '$APP/server.js'):\$(stat -c %G '$APP/server.js') '$APP/public' && chmod -R a+rX '$APP/public'"
+# the files belong to the program's own user, and everyone can read them (the Mac's file owners and
+# private permissions are not copied: that is what made every page "Not found" on 21 December)
+ssh "$SERVER" "U=\$(systemctl show -p User --value live-text); chown -R \${U:-livetext}:\${U:-livetext} '$APP/public'; chmod -R a+rX '$APP/public'"
 
 echo "4/5  Checking the live site..."
 for page in "" "?art" "art.js" "respond"; do
