@@ -11,9 +11,9 @@
 //    the CPT lockup in the middle of the screen: C, P and T in heavy smooth strokes, all
 //    the same weight; the T's top bar, as thick as the other strokes, holding the question
 //    menu (arrow at its far left) and the question, always on one row; the "Inspired by"
-//    lines in small type just under the bar; the QR code under those, right of the T's
-//    stem, with two short lines under it set to the code's width; and a heavy hand-drawn
-//    outline hugging all of it, with the name stacked in capitals underneath.
+//    line in small type just under the bar; a heavy, smooth hand-drawn outline hugging
+//    all of it, with the name stacked in capitals underneath; and, on its own in the
+//    page's top right corner, a small QR code with two short lines set to its width.
 //    The lockup is scaled to leave room above and below it, so responses always have
 //    somewhere to land, around it, never on it.
 //
@@ -28,7 +28,7 @@ const ART = {
   SIZE: 20,       // the question's type size: set in questionSize() so the longest question fits on one row
   REF_W: 800,     // how long the row of sources under the bar runs: set in questionSize()
   OUT: 45,        // distance from a letter's edge to the middle of the outline
-  QR: 170,        // QR code size
+  QR: 120,        // QR code size: it sits on its own in the page's top right corner
   REF_SIZE: 14,   // the "Inspired by" line under the bar: one row; more sources take turns, as on the web version
   REF_ROWS: 1,
   LABEL_MAX: 13,  // the largest size for the two lines under the QR code
@@ -36,7 +36,7 @@ const ART = {
   NAME: ['THE CORPORATION', 'FOR PUBLIC', 'TECHNOLOGY'],
   MARGIN: 40,     // the least space between the outline and the screen's sides
   ROOM: 190,      // the least space kept free above and below the lockup, for responses
-  WOBBLE: 5       // how uneven the outline is, in pixels
+  WOBBLE: 3       // how uneven the outline is, in pixels (a slow, gentle drift, not a jitter)
 };
 
 // the letters C and P, and the gap before the T: how far the T's bar starts from the C's left edge
@@ -63,10 +63,8 @@ function artGeo() {
   const barTop = 0, barBottom = S;
   const refX = stemR + 16, refTop = barBottom + 10;
   const refBottom = refTop + REF_ROWS * REF_SIZE * 1.35;
-  const qrLeft = stemR + 40, qrTop = refBottom + 18;
-  const labelBottom = qrTop + QR + 14 + 2 * ART.LABEL_MAX * 1.3 + 4;
   const baseline = CH;
-  const lowest = Math.max(baseline, labelBottom);
+  const lowest = baseline;
   const outTop = barTop - OUT - S / 2, outBottom = lowest + OUT + S / 2;
   const nameTop = outBottom + 30, nameH = ART.NAME.length * ART.NAME_SIZE;
   // the outline rounds the bar's end in a half circle, from above the bar to below its references
@@ -80,13 +78,19 @@ function artGeo() {
   const oy = (H - fullH * k) / 2 - outTop * k;
   return {
     k, ox, oy, S, R, CH, Cx, cy: R, pStemL, pStemR, BH, BR, bowlCx, bowlRight, tx, stemL, stemR,
-    barTop, barBottom, barRight, refX, refTop, refBottom, qrLeft, qrTop, labelBottom, baseline, lowest,
+    barTop, barBottom, barRight, refX, refTop, refBottom, baseline, lowest,
     nameTop, qs, qx, endCy, endR, rightEnd,
     // where common.js's question origin (TOP_X, TOP_Y) goes, so its one row sits centred in the bar
     qy: barTop + S / 2 - 0.5 * qs,
     // the lockup's area on screen, where responses never land
     zone: { x: ox + left * k - 10, y: oy + outTop * k - 10, w: fullW * k + 20, h: fullH * k + 20 }
   };
+}
+
+// the QR code and its two lines, in the page's top right corner (screen units, not scaled)
+function artQRBox() {
+  const x = W - ART.MARGIN - QR_SIZE, y = ART.MARGIN;
+  return { x, y, w: QR_SIZE, h: QR_SIZE + 14 + 2 * ART.LABEL_MAX * 1.3 };
 }
 
 // draw in the lockup's own units
@@ -164,35 +168,48 @@ window.drawField = function () {
 
 // ---- the outline: a smooth closed curve through points around the letters ----
 function artOutlinePoints(g) {
-  const o = ART.OUT, Rc = g.R + o;
+  const o = ART.OUT, Rc = g.R + o + 10;   // a little extra room round the C, which the smoothing takes back
   const onC = deg => [g.Cx + Rc * Math.cos(deg * Math.PI / 180), g.cy + Rc * Math.sin(deg * Math.PI / 180)];
-  const qrR = g.qrLeft + ART.QR;
   const pts = [
     onC(180), onC(210), onC(240), onC(270),            // around the C's left and top
     [g.pStemL + 10, -o],                               // over the P
     [g.tx + 40, g.barTop - o],
     [g.rightEnd, g.barTop - o],                        // along the top of the bar
-    ...[-45, 0, 45].map(a => [g.rightEnd + g.endR * Math.cos(a * Math.PI / 180), g.endCy + g.endR * Math.sin(a * Math.PI / 180)]),   // round its end
+    ...[-60, -30, 0, 30, 60].map(a => [g.rightEnd + g.endR * Math.cos(a * Math.PI / 180), g.endCy + g.endR * Math.sin(a * Math.PI / 180)]),   // round its end
     [g.rightEnd, g.refBottom + o],                     // back in under the bar and its sources
-    [qrR + o + 30, g.refBottom + o],
-    [qrR + o, g.labelBottom - 20],                     // down the QR code's right side
-    [qrR - 20, g.lowest + o], [g.stemR + 10, g.lowest + o],   // under the QR code
-    [g.stemL + g.S / 2, g.lowest + o],                 // under the T's stem
-    [g.stemL - o * 0.7, g.baseline + o * 0.4],
-    [(g.pStemR + g.stemL) / 2, g.BH + o],              // up into the gap under the P's bowl
-    [g.pStemR + o * 0.7, g.baseline + o * 0.4],
+    [g.stemR + o, g.refBottom + o],
+    [g.stemR + o + 6, g.baseline - 20],                // down the T's stem
+    [g.stemR + o * 0.9, g.baseline + o * 0.9],         // round its lower corner
+    [g.stemL + g.S / 2, g.baseline + o + 6],           // under the stem
+    [g.stemL - o * 0.6, g.baseline + o * 0.5],
+    [(g.pStemR + g.stemL) / 2, g.BH + o * 1.2],        // a gentle dip toward the P's bowl
+    [g.pStemR + o * 0.6, g.baseline + o * 0.5],
     [g.pStemL + g.S / 2, g.baseline + o],              // under the P's stem
     onC(90), onC(120), onC(150)                        // around the C's bottom
   ];
-  // long straight runs get points along them, so the curve stays close to the letters
-  // instead of swinging wide where the points are far apart
+  // 1. points every 24 units along the path, so no stretch is longer than another
   const even = [];
   pts.forEach((p, i) => {
-    const q = pts[(i + 1) % pts.length], d = Math.hypot(q[0] - p[0], q[1] - p[1]), n = Math.ceil(d / 120);
+    const q = pts[(i + 1) % pts.length], d = Math.hypot(q[0] - p[0], q[1] - p[1]), n = Math.max(1, Math.ceil(d / 24));
     for (let j = 0; j < n; j++) even.push([p[0] + (q[0] - p[0]) * j / n, p[1] + (q[1] - p[1]) * j / n]);
   });
-  // a little unevenness, the same every frame
-  return even.map(([x, y], i) => [x + ART.WOBBLE * Math.sin(i * 2.3), y + ART.WOBBLE * Math.cos(i * 1.7)]);
+  // 2. smoothed: each point moved toward the average of its neighbours, several times over,
+  //    which rounds the corners without pulling the line in onto the letters
+  let cur = even;
+  const n = cur.length, reach = 2;
+  for (let pass = 0; pass < 3; pass++) {
+    cur = cur.map((_, i) => {
+      let x = 0, y = 0;
+      for (let d = -reach; d <= reach; d++) { const q = cur[(i + d + n) % n]; x += q[0]; y += q[1]; }
+      return [x / (2 * reach + 1), y / (2 * reach + 1)];
+    });
+  }
+  // 3. a slow, gentle unevenness, the same every frame, so it still reads as drawn by hand
+  //    (whole cycles round the loop, so the line meets itself without a kink)
+  return cur.map(([x, y], i) => {
+    const a = 2 * Math.PI * i / n;
+    return [x + ART.WOBBLE * Math.sin(7 * a), y + ART.WOBBLE * Math.cos(5 * a)];
+  });
 }
 
 function artCurve(ctx, pts) {
@@ -339,24 +356,22 @@ window.drawQuestion = function (t) {
   drawReferences(g, t);
 };
 
-// ---- the QR code, under the references, right of the T's stem ----
+// ---- the QR code, on its own in the page's top right corner ----
 // The web version's code is drawn here, clipped to the code itself (the white around it is the page); the two
-// lines under it are set again, smaller, each spread to exactly the code's width.
+// lines under it are set again, small, each spread to exactly the code's width.
 const drawQRWeb = window.drawQR;
 window.drawQR = function () {
-  const g = artGeo();
+  const b = artQRBox();
   const ctx = drawingContext;
   ctx.save();
-  artTransform(g);
   ctx.beginPath();
-  ctx.rect(g.qrLeft, g.qrTop, QR_SIZE, QR_SIZE);
+  ctx.rect(b.x, b.y, QR_SIZE, QR_SIZE);
   ctx.clip();
-  ctx.translate(g.qrLeft - qrX(), g.qrTop - qrY());
+  ctx.translate(b.x - qrX(), b.y - qrY());
   drawQRWeb();
   ctx.restore();
   // the two lines, justified to the code's width
   ctx.save();
-  artTransform(g);
   ctx.fillStyle = '#fff';
   ctx.textBaseline = 'alphabetic';
   const lines = QR_LABEL.slice(0, 2);
@@ -368,8 +383,8 @@ window.drawQR = function () {
     const words = line.split(' ');
     const ink = words.reduce((w, word) => w + ctx.measureText(word).width, 0);
     const space = words.length > 1 ? (QR_SIZE - ink) / (words.length - 1) : 0;
-    let x = g.qrLeft;
-    const y = g.qrTop + QR_SIZE + 14 + size + i * ART.LABEL_MAX * 1.3;
+    let x = b.x;
+    const y = b.y + QR_SIZE + 12 + size + i * size * 1.3;
     words.forEach(word => { ctx.fillText(word, x, y); x += ctx.measureText(word).width + space; });
   });
   ctx.restore();
@@ -396,7 +411,7 @@ window.place = function (w, h) {
   const spots = [];
   for (let k = 0; k < 160; k++) {
     const c = { x: random(area.left, area.right - w), y: random(area.top, area.bottom - h), w, h };
-    if (overlaps(c, g.zone, 16) || overlaps(c, BUTTON_ZONE) || taken.some(o => overlaps(c, o, GAP))) continue;
+    if (overlaps(c, g.zone, 16) || overlaps(c, artQRBox(), 20) || overlaps(c, BUTTON_ZONE) || taken.some(o => overlaps(c, o, GAP))) continue;
     if (showVideo && overlaps(c, FILM_ZONE, 10)) continue;
     const cx = c.x + w / 2, cy = c.y + h / 2;
     c.gap = taken.length ? min(...taken.map(o => dist(cx, cy, o.x + o.w / 2, o.y + o.h / 2))) : 1;
