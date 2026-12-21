@@ -36,7 +36,9 @@ const ZINE = {
     spans:   { size: 6.5, leading: 1.4 },   // the scaled-up chart on page 4
     subtitle:{ size: 7, leading: 1.3 },   // one line under the title, so a little smaller than body
     tiny:    { size: 6.5, leading: 1.35 },
-    edition: { size: 9.5, leading: 1.35 },   // the cover's question: this issue's title
+    edition: { size: 9.5, leading: 1.35, bar: true },   // the cover's question: this issue's title, white on black, like the question in the T's bar on screen
+    lockup:  { gap: 5, stroke: 5.5, max: 7, min: 5.5, leading: 1.18 },   // stroke: the letters' weight in points; max/min: the question's type size in the bar          // the CPT letters in their outline, as on the screen's ?art version
+    name:    { size: 8.5, leading: 1.05 },   // the name stacked in capitals under the letters, as on screen
     space:   { gap: 10 },
     qr:      { gap: 8 },
     hearts:  { size: 9, gap: 10 }
@@ -403,6 +405,12 @@ function drawSpans(pg, font, rgb, left, width, topY, rows, size, from, to) {
   });
 }
 
+// ---------------------------------------------------------------------
+//  THE LOCKUP's proportions, in the same units as on screen (public/art.js): stroke, the C's
+//  radius, the gap between letters, the outline's distance from them, and its wobble.
+//  The cover draws it (coverLockup, in drawPanel), scaled so the stroke is ZINE.styles.lockup.stroke.
+// ---------------------------------------------------------------------
+const LOCKUP = { S: 46, R: 124, GAP: 34, OUT: 45, BAR: 200, WOBBLE: 3 };
 function drawPanel(pg, panel, font, clean, rgb, ctx) {
   const rnd = seededRandom((ctx.date || '') + '|' + (ctx.question || '') + '|' + (panel.blocks && panel.blocks[0] ? panel.blocks[0].text : ''));
   const doodles = ZINE.doodles && !(panel.blocks || []).some(b => b.style === 'title');   // the cover keeps its black masthead
@@ -432,14 +440,100 @@ function drawPanel(pg, panel, font, clean, rgb, ctx) {
   };
   const fill = t => (t || '').replace(/\{date\}/g, ctx.date).replace(/\{question\}/g, ctx.question || '').replace(/\{series\}/g, ctx.series || '');
   const styleOf = b => { const st = ZINE.styles[b.style] || ZINE.styles.body; return b.fit ? { ...st, size: b.fit } : st; };
+  // The cover's lockup: the T's top bar runs the width of the panel and holds this copy's
+  // question in white; C and P sit under the bar, left of the T's stem; a smooth hand-drawn
+  // outline of the same weight wraps it all, as on the screen. Without yTop it only measures.
+  const coverLockup = (b, yTop) => {
+    const st = ZINE.styles.lockup, S = st.stroke, k = S / LOCKUP.S;
+    const R = LOCKUP.R * k, GAP = LOCKUP.GAP * k, o = LOCKUP.OUT * k, pad = S * 0.55;
+    const cl = o + S / 2 + 10 * k, ct = o + S / 2;                  // where the letters start, inside the outline
+    // the bar's length: to the panel's edge, less the outline's round end (which depends on the bar's height)
+    const cr = maxW - S / 2 - o - 10 * k;                             // the bar runs to the panel's edge, less the outline
+    let size, lines;
+    for (size = st.max; size >= st.min; size -= 0.25) {
+      lines = wrap(fill(b.text), size, cr - cl - 2 * pad);
+      if (lines.length <= 3) break;
+    }
+    const barH = Math.max(S, lines.length * size * st.leading + 2 * pad);
+    const Ctop = ct + barH + GAP, cy = Ctop + R, Cx = cl + R, B = Ctop + 2 * R;
+    const pStemL = cl + 2 * R + GAP, pStemR = pStemL + S, BH = 0.8 * 2 * R, BR = BH / 2, bowlCx = pStemR + 36 * k;
+    const stemL = bowlCx + BR + GAP, stemR = stemL + S;
+    const height = B + o + 6 * k + S / 2;
+    if (yTop === undefined) return { height };
+    const ink = rgb(0, 0, 0);
+    const at = { x: m, y: yTop };
+    const r2 = v => Math.round(v * 100) / 100;
+    const arcPts = (cx, cy0, r, a0, a1, steps) => {
+      const out = [];
+      for (let i = 0; i <= steps; i++) { const a = a0 + (a1 - a0) * i / steps; out.push([cx + r * Math.cos(a), cy0 + r * Math.sin(a)]); }
+      return out;
+    };
+    const poly = list => 'M' + list.map(([px, py]) => r2(px) + ' ' + r2(py)).join(' L') + ' Z';
+    // C
+    const a0 = 42 * Math.PI / 180, a1 = 318 * Math.PI / 180;
+    pg.drawSvgPath(poly(arcPts(Cx, cy, R, a0, a1, 64).concat(arcPts(Cx, cy, R - S, a1, a0, 64))), { ...at, color: ink });
+    // P, then its hole in white
+    pg.drawSvgPath(poly([[pStemL, Ctop], [bowlCx, Ctop], ...arcPts(bowlCx, Ctop + BR, BR, -Math.PI / 2, Math.PI / 2, 40),
+      [pStemR, Ctop + BH], [pStemR, B], [pStemL, B]]), { ...at, color: ink });
+    pg.drawSvgPath(poly([[pStemR, Ctop + S], [bowlCx, Ctop + S], ...arcPts(bowlCx, Ctop + BR, BR - S, -Math.PI / 2, Math.PI / 2, 40),
+      [pStemR, Ctop + BH - S]]), { ...at, color: rgb(1, 1, 1) });
+    // T: the bar across the top, and the stem down from it
+    pg.drawSvgPath(poly([[cl, ct], [cr, ct], [cr, ct + barH], [cl, ct + barH]]), { ...at, color: ink });
+    pg.drawSvgPath(poly([[stemL, ct + barH - 0.5], [stemR, ct + barH - 0.5], [stemR, B], [stemL, B]]), { ...at, color: ink });
+    // the question, white in the bar
+    const lh = size * st.leading, textH = lines.length * lh;
+    lines.forEach((line, i) => {
+      const base = yTop - (ct + (barH - textH) / 2 + (i + 1) * lh - (lh - size) / 2 - size * 0.12);
+      drawLine(pg, line, m + cl + pad, base, size, rgb(1, 1, 1), font, ctx.bold);
+    });
+    // a short note (the issue number), right of the T's stem, just under the bar's outline
+    if (b.note) {
+      const ns = ZINE.styles.tiny.size, nx = stemR + o + S + 6 * k, ny = ct + barH + o + S / 2 + ns + 3;   // just outside the outline
+      pg.drawText(clean(fill(b.note)), { x: m + nx, y: yTop - ny, size: ns, font, color: ink });
+    }
+    // the outline: points round the shapes, evenly spaced, smoothed, with a slow wobble
+    const Rc = R + o + 10 * k;
+    const onC = d => [Cx + Rc * Math.cos(d * Math.PI / 180), cy + Rc * Math.sin(d * Math.PI / 180)];
+    const pts = [
+      onC(180), [Cx - Rc, ct + barH / 2], [cl + 8 * k, ct - o], [cr + o, ct - o],   // up the left, along the top
+      [cr + o, ct + barH + o], [stemR + o, ct + barH + o],                            // down the bar's end, back under it
+      [stemR + o + 6 * k, B - 20 * k], [stemR + o * 0.9, B + o * 0.9], [stemL + S / 2, B + o + 6 * k],
+      [stemL - o * 0.6, B + o * 0.5], [(pStemR + stemL) / 2, Ctop + BH + o * 1.2], [pStemR + o * 0.6, B + o * 0.5],
+      [pStemL + S / 2, B + o], onC(90), onC(120), onC(150)
+    ];
+    const step = 24 * k;
+    let even = [];
+    pts.forEach((p, i) => {
+      const q = pts[(i + 1) % pts.length], d = Math.hypot(q[0] - p[0], q[1] - p[1]), n = Math.max(1, Math.ceil(d / step));
+      for (let j = 0; j < n; j++) even.push([p[0] + (q[0] - p[0]) * j / n, p[1] + (q[1] - p[1]) * j / n]);
+    });
+    const n = even.length;
+    for (let pass = 0; pass < 3; pass++) {
+      even = even.map((_, i) => {
+        let x = 0, y = 0;
+        for (let d = -2; d <= 2; d++) { const q = even[(i + d + n) % n]; x += q[0]; y += q[1]; }
+        return [x / 5, y / 5];
+      });
+    }
+    const p = even.map(([x, y], i) => { const a = 2 * Math.PI * i / n; return [x + LOCKUP.WOBBLE * k * Math.sin(7 * a), y + LOCKUP.WOBBLE * k * Math.cos(5 * a)]; });
+    const P = i => p[(i + n) % n];
+    let d = 'M' + r2(P(0)[0]) + ' ' + r2(P(0)[1]);
+    for (let i = 0; i < n; i++) {
+      const p0 = P(i - 1), p1 = P(i), p2 = P(i + 1), p3 = P(i + 2);
+      d += ' C' + [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6, p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6, p2[0], p2[1]].map(r2).join(' ');
+    }
+    pg.drawSvgPath(d + ' Z', { ...at, borderColor: ink, borderWidth: S });
+    return { height };
+  };
   const heightOf = (b, top) => {
     const s = styleOf(b);
     if (b.style === 'space') return b.size || s.gap;
     if (b.style === 'qr') return (b.size || 90) + s.gap;
     if (b.style === 'hearts') return s.size + s.gap;
+    if (b.style === 'lockup') return coverLockup(b).height + s.gap;
     if (b.style === 'timeline') return 36;
     if (b.style === 'spans') return b.rows.length * s.size * 1.9 + s.size * 2.6;
-    return wrap(fill(b.text), s.size, widthAt(top)).length * s.size * s.leading + s.size * 0.4;
+    return wrap(fill(b.text), s.size, widthAt(top)).length * s.size * s.leading + (b.style === 'name' ? 0 : s.size * 0.4);
   };
   const drawBlock = (b, top) => {           // top: distance from the panel's top edge
     const s = styleOf(b);
@@ -459,6 +553,10 @@ function drawPanel(pg, panel, font, clean, rgb, ctx) {
         })));
       }
       if (b.stamp) drawStamp(pg, font, rgb, rnd, x0 + size + (pw - m - x0 - size) / 2, y0 + size / 2 + 4, b.stamp);   // the seal, beside the code
+      return top + heightOf(b, top);
+    }
+    if (b.style === 'lockup') {
+      coverLockup(b, ph - top);
       return top + heightOf(b, top);
     }
     if (b.style === 'spans') {
@@ -494,7 +592,7 @@ function drawPanel(pg, panel, font, clean, rgb, ctx) {
       const base = ph - top - (i + 1) * lh + (lh - s.size) / 2;
       if (s.bar && line.length) {
         const end = line[line.length - 1];
-        const barW = (end.x + end.width) * 1.06 + 6;
+        const barW = Math.min((end.x + end.width) * 1.06 + 6, maxW + 6);   // never past the panel's edge
         // a little extra width, so the bar still covers the words if a reader's device swaps in a wider font
         pg.drawRectangle({ x: m - 3, y: base - s.size * 0.28, width: barW, height: lh, color: rgb(0, 0, 0) });
       }

@@ -5,7 +5,11 @@
 //  project, copy this file, change the words, and load it in place of this one.
 //
 //  Each panel is a list of blocks, drawn top to bottom. Block styles:
-//    title    large white words on black bars (the cover)
+//    title    large white words on black bars
+//    lockup   the CPT letters in their hand-drawn outline (the cover), with its text (the question)
+//             in white in the T's top bar, which runs the panel's width, and its note (the issue
+//             number) in small type right of the T's stem, under the bar's outline
+//    name     the name in capitals, one line each, stacked under the lockup
 //    heading  smaller white words on black bars
 //    body     regular text
 //    small    small text
@@ -37,15 +41,18 @@ const ZINE_CONTENT = {
   panels: [
     // 1 — front cover
     { blocks: [
-      { style: 'title', text: 'THE CORPORATION FOR PUBLIC TECHNOLOGY' },
+      // the CPT letters in their outline, then the name stacked in capitals, as on the screen
+      { style: 'lockup', text: '{question}', note: '{series}' },   // the question sits in the T's top bar; the issue number beside the T's stem
+      { style: 'name', text: 'THE CORPORATION' },
+      { style: 'name', text: 'FOR PUBLIC' },
+      { style: 'name', text: 'TECHNOLOGY' },
+      { style: 'space', size: 4 },
       { style: 'subtitle', text: 'The Potential Uses of Digital Infrastructure in Civic Life' },
       { style: 'space', size: 6 },
       // the issue: its number in the series, its title (the question), then about this copy.
       // The launch date is fixed; this copy's own date is on the back, with the answers.
-      { style: 'tiny', text: '{series}' },
-      { style: 'edition', text: '{question}' },
       { style: 'tiny', text: 'This copy was made for you, with our collective voices on the back. No two copies are the same. First published November 2026.' },
-      { style: 'qr', size: 52, at: 'bottom', stamp: 30 },   // stamp: the Corporation's seal beside the code (its radius)
+      { style: 'qr', size: 52, at: 'bottom' },
         // about 0.7 inch printed: small, and still scans easily
       { style: 'small', text: 'Scan or tap the code to answer this zine’s question. Your answer joins the back of the next copy.' },
       { style: 'space', size: 4 },

@@ -12,8 +12,9 @@
 //    the same weight; the T's top bar, as thick as the other strokes, holding the question
 //    menu (arrow at its far left) and the question, always on one row; the "Inspired by"
 //    line in small type just under the bar; a heavy, smooth hand-drawn outline hugging
-//    all of it, with the name stacked in capitals underneath; and, on its own in the
-//    page's top right corner, a small QR code with two short lines set to its width.
+//    all of it, with the name stacked in capitals underneath; and, in the page's bottom
+//    right corner, a small QR code with two short lines set to its width, and Print Zine
+//    beside it.
 //    The lockup is scaled to leave room above and below it, so responses always have
 //    somewhere to land, around it, never on it.
 //
@@ -28,7 +29,7 @@ const ART = {
   SIZE: 20,       // the question's type size: set in questionSize() so the longest question fits on one row
   REF_W: 800,     // how long the row of sources under the bar runs: set in questionSize()
   OUT: 45,        // distance from a letter's edge to the middle of the outline
-  QR: 140,        // QR code size: it sits on its own in the page's top right corner
+  QR: 140,        // QR code size: it sits in the page's bottom right corner, Print Zine beside it
   REF_SIZE: 17,   // the "Inspired by" line under the bar: one row; more sources take turns, as on the web version
   REF_ROWS: 1,
   LABEL_MAX: 16,  // the largest size for the two lines under the QR code
@@ -70,9 +71,7 @@ function artGeo() {
   // the outline rounds the bar's end in a half circle, from above the bar to below its references
   const endCy = (barTop - OUT + refBottom + OUT) / 2, endR = (refBottom - barTop) / 2 + OUT;
   const rightEnd = Math.max(barRight, refX + artRefWidth());   // the bar or this question's sources, whichever runs further
-  // room left of the outline for the Print Zine button, level with the middle of the C
-  const zineRoom = FILM_BTN + 30;
-  const left = -OUT - S / 2 - 10 - zineRoom, right = rightEnd + endR + S / 2;
+  const left = -OUT - S / 2 - 10, right = rightEnd + endR + S / 2;
   const fullW = right - left, fullH = nameTop + nameH - outTop;
   // as large as fits, leaving room for responses above and below
   const k = Math.min(1, (H - 2 * ART.ROOM) / fullH, (W - 2 * ART.MARGIN) / fullW);
@@ -89,10 +88,12 @@ function artGeo() {
   };
 }
 
-// the QR code and its two lines, in the page's top right corner (screen units, not scaled)
+// the QR code and its two lines, in the page's bottom right corner, with Print Zine to its
+// right (screen units, not scaled)
 function artQRBox() {
-  const x = W - ART.MARGIN - QR_SIZE, y = ART.MARGIN;
-  return { x, y, w: QR_SIZE, h: QR_SIZE + 6 + 2 * ART.LABEL_MAX * 1.3 };
+  const h = QR_SIZE + 6 + 2 * ART.LABEL_MAX * 1.3;
+  const x = W - ART.MARGIN - FILM_BTN - 24 - QR_SIZE, y = H - ART.MARGIN - h;
+  return { x, y, w: QR_SIZE, h };
 }
 
 // draw in the lockup's own units
@@ -355,11 +356,15 @@ window.drawQuestion = function (t) {
   ctx.globalCompositeOperation = 'difference';
   ctx.fillStyle = '#fff';
   ctx.fillRect(g.tx, g.barTop, g.barRight - g.tx, g.barBottom - g.barTop);
+  // where the stem meets the bar, the two overlap; the colour flip above turns that overlap
+  // into a thin pale line, so the join is painted over once more, solid
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.fillRect(g.stemL, g.barBottom - 4, g.S, 8);
   ctx.restore();
   drawReferences(g, t);
 };
 
-// ---- the QR code, on its own in the page's top right corner ----
+// ---- the QR code, in the page's bottom right corner ----
 // The web version's code is drawn here, clipped to the code itself (the white around it is the page); the two
 // lines under it are set again, small, each spread to exactly the code's width.
 const drawQRWeb = window.drawQR;
@@ -406,11 +411,11 @@ window.placeMenu = function () {
   menuList.style.width = ((g.barRight - g.tx) * g.k * s) + 'px';
   // the list's type the same size as the question in the bar
   menuList.style.fontSize = (ART.SIZE * g.k * s) + 'px';
-  // Print Zine: left of the C, level with the middle of the letter
+  // Print Zine: just right of the QR code, level with the middle of the code
   const zine = document.getElementById('print-zine');
   if (zine) {
-    const outerLeft = g.Cx - (g.R + ART.OUT + 10) - g.S / 2;     // the outline's leftmost edge
-    const x = g.ox + outerLeft * g.k - 20 - FILM_BTN, y = g.oy + g.cy * g.k - 34;
+    const b = artQRBox();
+    const x = b.x + b.w + 24, y = b.y + QR_SIZE / 2 - 34;
     zine.style.left = (r.left + scrollX + x * s) + 'px';
     zine.style.top = (r.top + scrollY + y * s) + 'px';
   }
