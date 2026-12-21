@@ -6,3 +6,6 @@
 .env
 *.env
 node_modules/
+
+# local copies of earlier versions
+_backup-*/

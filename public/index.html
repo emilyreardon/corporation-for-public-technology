@@ -31,6 +31,18 @@
     #question-list [role=option]::before { content: '\2665'; position: absolute; left: .55em; }
     #question-list [role=option][aria-selected=true] { color: #fff; }
     #question-list [role=option].active { background: #fff; color: #000; }
+    /* ?art: the whole canvas is shown in negative, so the screen is black on white; the page around it matches */
+    html.art, html.art body { background: #fff; }
+    html.art canvas { filter: invert(1); }
+    html.art #question-menu:focus-visible { outline-color: #000; }
+    html.art #question-list { background: #fff; color: #111; border-color: #111; }
+    html.art #question-list [role=option] { color: #444; }
+    html.art #question-list [role=option][aria-selected=true] { color: #000; }
+    html.art #question-list [role=option].active { background: #111; color: #fff; }
+    html.art #print-zine { color: #444; }
+    html.art #print-zine::before { color: #111; }
+    html.art #print-zine:hover { color: #000; }
+    html.art #print-zine:focus-visible { outline-color: #000; }
   </style>
   <!-- every library is a file on this server: visitors' browsers contact no one else -->
   <script src="/lib/p5.min.js"></script>
@@ -38,10 +50,16 @@
   <script src="/lib/matter.min.js"></script>
   <script src="/prompt.js"></script>
   <script src="/common.js"></script>
-  <!-- web is the live version; add ?laces or ?sticks to the address to see another version -->
+  <!-- web is the live version; add ?laces, ?sticks or ?art to the address to see another version.
+       ?art is the web version, black on white, around the CPT lockup: it loads web.js, then art.js -->
   <script>
-    const MODE = ['laces', 'sticks'].find(m => new URLSearchParams(location.search).has(m)) || 'web';
-    document.write('<script src="/' + MODE + '.js"><\/script>');
+    const MODE = ['laces', 'sticks', 'art'].find(m => new URLSearchParams(location.search).has(m)) || 'web';
+    if (MODE === 'art') {
+      document.documentElement.classList.add('art');
+      document.write('<script src="/web.js"><\/script><script src="/art.js"><\/script>');
+    } else {
+      document.write('<script src="/' + MODE + '.js"><\/script>');
+    }
   </script>
 </head>
 <body>
