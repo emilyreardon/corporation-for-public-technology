@@ -14,9 +14,11 @@
 //    body     regular text
 //    small    small text
 //    subtitle the cover's subtitle: one line, just under the title
-//    tiny     the smallest text (dates, fine print)
+//    tiny     small text (dates, fine print)
+//    fine     the smallest text (the cover's note under the subtitle)
 //    space    an empty gap
-//    qr       a QR code that opens the phone page on this zine's question (size: in points).
+//    qr       a QR code that opens the phone page on this zine's question (size: in points;
+//             corner: true puts it in the panel's bottom right corner).
 //             On a phone it can also be tapped, in the PDF and on the reading page.
 //    hearts   a row of hearts across the panel, as decoration
 //    edition  the question this copy carries
@@ -24,6 +26,7 @@
 //  {question} becomes this copy's question, and {series} its issue in the series, e.g. "Issue 1 of 5"
 //  (from the order of the questions in prompt.js).
 //  Put **two stars** around words to set them in bold, e.g. '♥ **School:** Boston'.
+//  Add  beside: 60  to a text block to keep 60 points clear on its right (beside a corner code).
 //  Add  at: 'bottom'  to a block to pin it (and the blocks after it) to the bottom of the panel.
 //  A ♥ on its own, separated by spaces, is drawn as a heart.
 //  Panels are listed in reading order: 1 is the front cover, 8 is the back cover.
@@ -48,15 +51,15 @@ const ZINE_CONTENT = {
       { style: 'name', text: 'TECHNOLOGY' },
       { style: 'space', size: 4 },
       { style: 'subtitle', text: 'The Potential Uses of Digital Infrastructure in Civic Life' },
-      { style: 'space', size: 6 },
-      // the issue: its number in the series, its title (the question), then about this copy.
+      // about this copy, in the same small size as the issue number, just under the subtitle.
       // The launch date is fixed; this copy's own date is on the back, with the answers.
-      { style: 'tiny', text: 'This copy was made for you, with our collective voices on the back. No two copies are the same. First published November 2026.' },
-      { style: 'qr', size: 52, at: 'bottom' },
-        // about 0.7 inch printed: small, and still scans easily
-      { style: 'small', text: 'Scan or tap the code to answer this zine’s question. Your answer joins the back of the next copy.' },
+      { style: 'fine', text: '♥ This copy was made for you, with our collective voices on the back. No two copies are the same. First published November 2026.' },
+      // the code in the bottom right corner, about 0.7 inch printed: small, and still scans easily.
+      // The words beside it keep `beside` points clear on the right, and end level with its bottom.
+      { style: 'qr', size: 52, at: 'bottom', corner: true },
+      { style: 'small', text: 'Scan or tap the code to answer this zine’s question. Your answer joins the back of the next copy.', beside: 60 },
       { style: 'space', size: 4 },
-      { style: 'small', text: '♥ Print it, copy it, send it, pass it on' }
+      { style: 'fine', text: '♥ Print it, copy it, send it, pass it on', beside: 60 }   // the same small size as the issue number
     ] },
     // 2 — not inevitable (paper: intro)
     { binary: { message: 'WE CAN ALWAYS ALREADY MAKE FUTURES THAT LOVE US ', word: 'in between' }, blocks: [

@@ -36,9 +36,10 @@ const ZINE = {
     spans:   { size: 6.5, leading: 1.4 },   // the scaled-up chart on page 4
     subtitle:{ size: 7, leading: 1.3 },   // one line under the title, so a little smaller than body
     tiny:    { size: 6.5, leading: 1.35 },
+    fine:    { size: 5, leading: 1.35 },   // the cover's smallest lines: the issue number and the note under the subtitle
     edition: { size: 9.5, leading: 1.35, bar: true },   // the cover's question: this issue's title, white on black, like the question in the T's bar on screen
-    lockup:  { gap: 5, stroke: 5.5, max: 7, min: 5.5, leading: 1.18 },   // stroke: the letters' weight in points; max/min: the question's type size in the bar          // the CPT letters in their outline, as on the screen's ?art version
-    name:    { size: 8.5, leading: 1.05 },   // the name stacked in capitals under the letters, as on screen
+    lockup:  { gap: 6, stroke: 7, max: 7.5, min: 5.5, leading: 1.18 },   // stroke: the letters' weight in points; max/min: the question's type size in the bar          // the CPT letters in their outline, as on the screen's ?art version
+    name:    { size: 10, leading: 1.05 },   // the name stacked in capitals under the letters, as on screen
     space:   { gap: 10 },
     qr:      { gap: 8 },
     hearts:  { size: 9, gap: 10 }
@@ -419,6 +420,7 @@ function drawPanel(pg, panel, font, clean, rgb, ctx) {
   pg.drawRectangle({ x: 0, y: 0, width: pw, height: ph, color: rgb(1, 1, 1) });
   const sealR = panel.stamp || 0, narrowUntil = sealR ? m + 2 * sealR + 4 : 0;
   const widthAt = top => (top !== undefined && top < narrowUntil) ? maxW - 2 * sealR - 8 : maxW;   // lines beside the seal stop short of it
+  const widthOf = (b, top) => b.beside ? maxW - b.beside : widthAt(top);   // `beside`: room kept on the right, for the code in the corner
   const wrap = (text, size, lineW = maxW) => {
     const lines = [[]];
     let x = 0, inBold = false;
@@ -486,9 +488,9 @@ function drawPanel(pg, panel, font, clean, rgb, ctx) {
       const base = yTop - (ct + (barH - textH) / 2 + (i + 1) * lh - (lh - size) / 2 - size * 0.12);
       drawLine(pg, line, m + cl + pad, base, size, rgb(1, 1, 1), font, ctx.bold);
     });
-    // a short note (the issue number), right of the T's stem, just under the bar's outline
+    // a short note (the issue number), in the fine size, right of the T's stem, just under the bar's outline
     if (b.note) {
-      const ns = ZINE.styles.tiny.size, nx = stemR + o + S + 6 * k, ny = ct + barH + o + S / 2 + ns + 3;   // just outside the outline
+      const ns = ZINE.styles.fine.size, nx = stemR + o + S + 6 * k, ny = ct + barH + o + S / 2 + ns + 3;   // just outside the outline
       pg.drawText(clean(fill(b.note)), { x: m + nx, y: yTop - ny, size: ns, font, color: ink });
     }
     // the outline: points round the shapes, evenly spaced, smoothed, with a slow wobble
@@ -528,19 +530,20 @@ function drawPanel(pg, panel, font, clean, rgb, ctx) {
   const heightOf = (b, top) => {
     const s = styleOf(b);
     if (b.style === 'space') return b.size || s.gap;
-    if (b.style === 'qr') return (b.size || 90) + s.gap;
+    if (b.style === 'qr') return b.corner ? 0 : (b.size || 90) + s.gap;   // a code in the corner takes no room in the column
     if (b.style === 'hearts') return s.size + s.gap;
     if (b.style === 'lockup') return coverLockup(b).height + s.gap;
     if (b.style === 'timeline') return 36;
     if (b.style === 'spans') return b.rows.length * s.size * 1.9 + s.size * 2.6;
-    return wrap(fill(b.text), s.size, widthAt(top)).length * s.size * s.leading + (b.style === 'name' ? 0 : s.size * 0.4);
+    return wrap(fill(b.text), s.size, widthOf(b, top)).length * s.size * s.leading + (b.style === 'name' || b.join ? 0 : s.size * 0.4);
   };
   const drawBlock = (b, top) => {           // top: distance from the panel's top edge
     const s = styleOf(b);
     if (b.style === 'space') return top + (b.size || s.gap);
     if (b.style === 'qr') {
       // black squares on the white page; the margin around it is the code's own quiet zone
-      const size = b.size || 90, n = ctx.qr.length, cell = size / n, x0 = m, y0 = ph - top - size;
+      const size = b.size || 90, n = ctx.qr.length, cell = size / n;
+      const x0 = b.corner ? pw - m - size : m, y0 = b.corner ? m : ph - top - size;   // corner: the panel's bottom right
       ctx.qr.forEach((row, r) => row.forEach((dark, c) => {
         if (dark) pg.drawRectangle({ x: x0 + c * cell, y: y0 + (n - 1 - r) * cell, width: cell + 0.05, height: cell + 0.05, color: rgb(0, 0, 0) });
       }));
@@ -574,7 +577,7 @@ function drawPanel(pg, panel, font, clean, rgb, ctx) {
       return top + heightOf(b, top);
     }
     const lh = s.size * s.leading, ink = s.bar ? rgb(1, 1, 1) : rgb(0, 0, 0);
-    const lines = wrap(fill(b.text), s.size, widthAt(top));
+    const lines = wrap(fill(b.text), s.size, widthOf(b, top));
     if (b.style === 'heading' && doodles) {
       // the heading in black, in a hand-drawn box, the whole thing tilted a degree or so
       lines.forEach((line, i) => {

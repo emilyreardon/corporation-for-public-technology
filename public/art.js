@@ -455,3 +455,29 @@ window.place = function (w, h) {
   const roomiest = max(...spots.map(c => c.gap));
   return random(spots.filter(c => c.gap >= roomiest * SPREAD));
 };
+
+// ---- the faint threads between responses, a little stronger ----
+// On white, the web version's threads (1 pixel, 13% grey) read as a mistake rather than a
+// line. Here they're drawn the same way, through the same points, a little thicker and darker.
+const ART_THREAD = { width: 1.6, alpha: 0.34 };
+window.drawThreads = function (t) {
+  const ctx = drawingContext, live = items.filter(b => !b.leaving && t - b.born > ARRIVE);
+  const seen = new Set();
+  ctx.beginPath();
+  live.forEach(a => {
+    const ca = centreOf(a);
+    live.filter(b => b !== a)
+      .sort((p, q) => dist(ca.x, ca.y, ...Object.values(centreOf(p))) - dist(ca.x, ca.y, ...Object.values(centreOf(q))))
+      .slice(0, NEIGHBOURS)
+      .forEach(b => {
+        const id = [items.indexOf(a), items.indexOf(b)].sort().join('-');
+        if (seen.has(id)) return;
+        seen.add(id);
+        const p = edgeToward(a, centreOf(b)), q = edgeToward(b, ca);
+        ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y);
+      });
+  });
+  ctx.lineWidth = ART_THREAD.width;
+  ctx.strokeStyle = `rgba(255,255,255,${ART_THREAD.alpha})`;
+  ctx.stroke();
+};
