@@ -28,10 +28,10 @@ const ART = {
   SIZE: 20,       // the question's type size: set in questionSize() so the longest question fits on one row
   REF_W: 800,     // how long the row of sources under the bar runs: set in questionSize()
   OUT: 45,        // distance from a letter's edge to the middle of the outline
-  QR: 120,        // QR code size: it sits on its own in the page's top right corner
-  REF_SIZE: 14,   // the "Inspired by" line under the bar: one row; more sources take turns, as on the web version
+  QR: 140,        // QR code size: it sits on its own in the page's top right corner
+  REF_SIZE: 17,   // the "Inspired by" line under the bar: one row; more sources take turns, as on the web version
   REF_ROWS: 1,
-  LABEL_MAX: 13,  // the largest size for the two lines under the QR code
+  LABEL_MAX: 16,  // the largest size for the two lines under the QR code
   NAME_SIZE: 34,  // the stacked name under the outline
   NAME: ['THE CORPORATION', 'FOR PUBLIC', 'TECHNOLOGY'],
   MARGIN: 40,     // the least space between the outline and the screen's sides
@@ -70,7 +70,9 @@ function artGeo() {
   // the outline rounds the bar's end in a half circle, from above the bar to below its references
   const endCy = (barTop - OUT + refBottom + OUT) / 2, endR = (refBottom - barTop) / 2 + OUT;
   const rightEnd = Math.max(barRight, refX + artRefWidth());   // the bar or this question's sources, whichever runs further
-  const left = -OUT - S / 2, right = rightEnd + endR + S / 2;
+  // room left of the outline for the Print Zine button, level with the middle of the C
+  const zineRoom = FILM_BTN + 30;
+  const left = -OUT - S / 2 - 10 - zineRoom, right = rightEnd + endR + S / 2;
   const fullW = right - left, fullH = nameTop + nameH - outTop;
   // as large as fits, leaving room for responses above and below
   const k = Math.min(1, (H - 2 * ART.ROOM) / fullH, (W - 2 * ART.MARGIN) / fullW);
@@ -79,7 +81,7 @@ function artGeo() {
   return {
     k, ox, oy, S, R, CH, Cx, cy: R, pStemL, pStemR, BH, BR, bowlCx, bowlRight, tx, stemL, stemR,
     barTop, barBottom, barRight, refX, refTop, refBottom, baseline, lowest,
-    nameTop, qs, qx, endCy, endR, rightEnd,
+    nameTop, qs, qx, endCy, endR, rightEnd, left,
     // where common.js's question origin (TOP_X, TOP_Y) goes, so its one row sits centred in the bar
     qy: barTop + S / 2 - 0.5 * qs,
     // the lockup's area on screen, where responses never land
@@ -90,7 +92,7 @@ function artGeo() {
 // the QR code and its two lines, in the page's top right corner (screen units, not scaled)
 function artQRBox() {
   const x = W - ART.MARGIN - QR_SIZE, y = ART.MARGIN;
-  return { x, y, w: QR_SIZE, h: QR_SIZE + 14 + 2 * ART.LABEL_MAX * 1.3 };
+  return { x, y, w: QR_SIZE, h: QR_SIZE + 6 + 2 * ART.LABEL_MAX * 1.3 };
 }
 
 // draw in the lockup's own units
@@ -342,7 +344,8 @@ window.drawQuestion = function (t) {
   ctx.save();
   artTransform(g);
   ctx.beginPath();
-  ctx.rect(g.tx, g.barTop, g.barRight - g.tx, g.barBottom - g.barTop);
+  // clipped a little inside the bar's bottom edge, so no sliver of the web version's lower lines shows under it
+  ctx.rect(g.tx, g.barTop, g.barRight - g.tx, g.barBottom - g.barTop - 3);
   ctx.clip();
   ctx.translate(g.qx - TOP_X, g.qy - TOP_Y);
   drawQuestionWeb(t);
@@ -384,7 +387,7 @@ window.drawQR = function () {
     const ink = words.reduce((w, word) => w + ctx.measureText(word).width, 0);
     const space = words.length > 1 ? (QR_SIZE - ink) / (words.length - 1) : 0;
     let x = b.x;
-    const y = b.y + QR_SIZE + 12 + size + i * size * 1.3;
+    const y = b.y + QR_SIZE + 4 + size + i * size * 1.25;
     words.forEach(word => { ctx.fillText(word, x, y); x += ctx.measureText(word).width + space; });
   });
   ctx.restore();
@@ -401,6 +404,32 @@ window.placeMenu = function () {
   const r = document.querySelector('canvas').getBoundingClientRect(), s = r.width / W;
   menuList.style.left = (r.left + scrollX + (g.ox + g.tx * g.k) * s) + 'px';
   menuList.style.width = ((g.barRight - g.tx) * g.k * s) + 'px';
+  // the list's type the same size as the question in the bar
+  menuList.style.fontSize = (ART.SIZE * g.k * s) + 'px';
+  // Print Zine: left of the C, level with the middle of the letter
+  const zine = document.getElementById('print-zine');
+  if (zine) {
+    const outerLeft = g.Cx - (g.R + ART.OUT + 10) - g.S / 2;     // the outline's leftmost edge
+    const x = g.ox + outerLeft * g.k - 20 - FILM_BTN, y = g.oy + g.cy * g.k - 34;
+    zine.style.left = (r.left + scrollX + x * s) + 'px';
+    zine.style.top = (r.top + scrollY + y * s) + 'px';
+  }
+};
+
+// ---- sharp type on every screen ----
+// The page is drawn 1920 pixels wide and then stretched to the window. On a high-density
+// screen (a Mac's, say) that stretching blurs the small type. Here the canvas keeps as many
+// pixels as the screen actually shows, so every letter is drawn at full sharpness.
+const fitToScreenWeb = window.fitToScreen;
+window.fitToScreen = function () {
+  fitToScreenWeb();
+  const c = document.querySelector('canvas');
+  if (!c) return;
+  const d = Math.min(3, Math.max(1, parseFloat(c.style.width) * (window.devicePixelRatio || 1) / W));
+  if (Math.abs(pixelDensity() - d) > 0.01) {
+    pixelDensity(d);
+    fitToScreenWeb();    // p5 resets the canvas's on-screen size when its density changes, so fit it again
+  }
 };
 
 // ---- where the next response lands: anywhere on screen, around the lockup, never on it ----
